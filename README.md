@@ -2,6 +2,10 @@
 
 Power Gradient is a C++ Live Path Effect that bends a linear gradient along a stroke or across its width. Edit stops with Inkscape’s Gradient tool, reshape the path with the Node tool, or drag a PowerStroke width handle. The paint follows each edit.
 
+> **To the Inkscape maintainers**
+>
+> I invite you to incorporate Power Gradient into Inkscape’s main codebase if you think it would be a good fit. Please feel free to adapt the implementation to Inkscape’s needs.
+
 | Stock Inkscape 1.4.4 · Linear gradient | Power Gradient · Along the path |
 | --- | --- |
 | ![All three passes of a tapered stroke repeat the same orange-to-teal gradient from left to right.](docs/images/turns-stock.png) | ![Orange starts at the upper tip, becomes pink around the first turn, then purple and blue before reaching teal at the lower tip.](docs/images/turns-live.png) |
