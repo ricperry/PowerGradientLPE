@@ -1,0 +1,21 @@
+--- a/src/path-prefix.cpp
++++ b/src/path-prefix.cpp
+@@ -113,6 +113,18 @@
+     if (ready)
+         return;
+     ready = true;
++    // The private Fedora launcher prepends just one directory for startup.
++    // Give extensions and other subprocesses the caller's original search path.
++    if (auto const *dir = g_getenv("POWER_GRADIENT_LIBRARY_DIR")) {
++        std::string const path = Glib::getenv("LD_LIBRARY_PATH");
++        if (path == dir) {
++            g_unsetenv("LD_LIBRARY_PATH");
++        } else if (path.rfind(std::string(dir) + ":", 0) == 0) {
++            auto const original = path.substr(std::string(dir).size() + 1);
++            g_setenv("LD_LIBRARY_PATH", original.c_str(), true);
++        }
++        g_unsetenv("POWER_GRADIENT_LIBRARY_DIR");
++    }
+ #ifdef __APPLE__
+     // use bundle identifier
+     // https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/MacOSXDirectories/MacOSXDirectories.html

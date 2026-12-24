@@ -1,0 +1,136 @@
+#!/usr/bin/python3 -I
+"""Manage an account-local Inkscape library and GNOME launcher on Fedora 45."""
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+TARGET = Path.home() / ".local/lib/inkscape-power-gradient"
+DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+APP = "org.inkscape.Inkscape.desktop"
+DESKTOP = DATA / "applications" / APP
+SYSTEM = Path("/usr/share/applications") / APP
+EXE = "/usr/bin/inkscape"
+LIB = "libinkscape_base.so.1.4.4.0"
+VERSION = "1.4.4-5.fc45.x86_64"
+FILES = ("power-gradient", "lib/" + LIB, "SHA256SUMS")
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def check(directory):
+    packages = subprocess.check_output(
+        ["/usr/bin/rpm", "-q", "inkscape", "inkscape-libs"], text=True
+    ).splitlines()
+    require(packages == ["inkscape-" + VERSION, "inkscape-libs-" + VERSION],
+            "This patch needs Fedora Inkscape " + VERSION)
+    expected = (directory / "SHA256SUMS").read_text().splitlines()
+    files = [*FILES[:2], EXE, "/usr/lib64/inkscape/" + LIB]
+    require(expected == [f"{digest(directory / f)}  {f}" for f in files],
+            "Inkscape or the private files have changed")
+    libdir = str(directory / "lib")
+    require(not any(c in libdir for c in ":;$"), "Unsupported library directory")
+    env = os.environ.copy()
+    env["POWER_GRADIENT_LIBRARY_DIR"] = libdir
+    env["LD_LIBRARY_PATH"] = libdir + (":" + env["LD_LIBRARY_PATH"] if "LD_LIBRARY_PATH" in env else "")
+    # Check the loader's resolution and relocations without starting the application.
+    trace = subprocess.run(
+        [EXE], capture_output=True, text=True, timeout=10, check=True,
+        env=dict(env, LD_TRACE_LOADED_OBJECTS="1", LD_WARN="1", LD_BIND_NOW="1", LC_ALL="C")
+    )
+    require(f"{LIB} => {libdir}/{LIB} (" in trace.stdout and not trace.stderr
+            and "not found" not in trace.stdout and "undefined symbol" not in trace.stdout,
+            "The private library or a dependency could not be loaded")
+    return env
+
+
+def launcher():
+    command = str(TARGET / "power-gradient")
+    require(all(c.isalnum() or c in "/-._ " for c in command), "Unsupported home directory")
+    text = SYSTEM.read_text()
+    require([line for line in text.splitlines() if line.startswith("Exec=")]
+            == ["Exec=inkscape %F", "Exec=inkscape"] and "DBusActivatable=true" not in text,
+            "The Fedora launcher has changed")
+    return text.replace("\nExec=inkscape", f'\nExec="{command}" run').encode()
+
+
+def install():
+    check(HERE)
+    contents = launcher()
+    require(not os.path.lexists(DESKTOP), f"Existing launcher preserved at {DESKTOP}")
+    require(not os.path.lexists(TARGET), f"Existing installation preserved at {TARGET}")
+    TARGET.parent.mkdir(parents=True, exist_ok=True)
+    DESKTOP.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=TARGET.parent) as temp:
+        stage = Path(temp) / "patch"
+        (stage / "lib").mkdir(parents=True)
+        for name in FILES:
+            shutil.copy2(HERE / name, stage / name)
+        (stage / "launcher.sha256").write_text(hashlib.sha256(contents).hexdigest())
+        check(stage)
+        with tempfile.TemporaryDirectory(dir=DESKTOP.parent) as folder:
+            entry = Path(folder) / APP
+            entry.write_bytes(contents)
+            stage.rename(TARGET)
+            try:
+                os.link(entry, DESKTOP)  # Atomic, never overwrite another launcher.
+            except OSError:
+                TARGET.rename(stage)
+                raise
+    print(f"Enabled Power Gradient via {DESKTOP}. Close Inkscape and reopen from GNOME.")
+
+
+def remove():
+    require(HERE == TARGET, f"Run {TARGET}/power-gradient remove")
+    require(not DESKTOP.is_symlink() and digest(DESKTOP) == (TARGET / "launcher.sha256").read_text(),
+            f"Launcher has changed. Preserved {DESKTOP}")
+    sums = (TARGET / "SHA256SUMS").read_text().splitlines()
+    require(sums[:2] == [f"{digest(TARGET / f)}  {f}" for f in FILES[:2]],
+            "Private files have changed. Installation preserved.")
+    DESKTOP.unlink()
+    for name in (*FILES, "launcher.sha256"):
+        (TARGET / name).unlink()
+    (TARGET / "lib").rmdir()
+    TARGET.rmdir()
+    print("Removed Power Gradient. Reopen Inkscape from GNOME to use Fedora's library.")
+
+
+def run():
+    try:
+        env = check(HERE)
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        message = f"{error}. Opening stock Inkscape. Avoid saving live Power Gradient masters."
+        print(message, file=sys.stderr)
+        if os.environ.get("DBUS_SESSION_BUS_ADDRESS") and Path("/usr/bin/notify-send").exists():
+            subprocess.Popen(["/usr/bin/notify-send", "Power Gradient inactive", message])
+        env = os.environ
+    os.execve(EXE, [EXE, *sys.argv[2:]], env)
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1:2] == ["run"]:
+            run()
+        elif sys.argv[1:] == ["status"]:
+            check(HERE)
+            print(f"Compatible with {EXE}. Library at {HERE}/lib/{LIB}")
+        elif sys.argv[1:] == ["install"] and os.getuid() != 0:
+            install()
+        elif sys.argv[1:] == ["remove"] and os.getuid() != 0:
+            remove()
+        else:
+            sys.exit("Run as your own user. Usage is power-gradient {install|status|remove|run [arguments...]}")
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        sys.exit(f"Power Gradient failed. {error}")

@@ -21,7 +21,8 @@ public:
     void doEffect(SPCurve *) override {}
     void doOnRemove(SPLPEItem const *) override;
     static void applyPaint(SPStyle const &style, NRStyleData &drawing);
-    static SPLPEItem *flatten(SPLPEItem *item);
+    enum class Output { Portable, Mesh };
+    static SPLPEItem *flatten(SPLPEItem *item, Output output = Output::Portable);
 
 private:
     EnumParam<unsigned> mapping;

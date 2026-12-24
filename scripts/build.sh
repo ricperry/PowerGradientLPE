@@ -4,7 +4,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 archive=build/inkscape-1.4.4.tar.xz
 source_dir=build/inkscape-1.4.4_2026-05-05_dcaf3e7d9e
-patch=inkscape-1.4.4.patch
 mkdir -p build
 if [[ ! -f $archive ]]; then
     curl -fL --retry 2 https://inkscape.org/gallery/item/59505/inkscape-1.4.4.tar.xz -o "$archive.part"
@@ -14,13 +13,7 @@ echo "bbce5753a1e08b871a5cf16c665eb060700aaab9a6a379dc63f4c4d9b3b8856e  $archive
 if [[ ! -d $source_dir ]]; then
     tar -xf "$archive" -C build
 fi
-if ! git apply --reverse --check --directory="$source_dir" "$patch" 2>/dev/null; then
-    git apply --directory="$source_dir" "$patch"
-fi
-for file in src/lpe-powergradient.{cpp,h}; do
-    dest="$source_dir/src/live_effects/${file##*/}"
-    cmp -s "$file" "$dest" || cp "$file" "$dest"
-done
+scripts/prepare-lpe.sh "$source_dir"
 
 extra=()
 sdk="$PWD/build/sdk/usr"

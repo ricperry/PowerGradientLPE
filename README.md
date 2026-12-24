@@ -32,6 +32,21 @@ The comparisons use the same paths, widths, colors and stop offsets in each pair
 
 ## Build and run
 
+### Use your existing Fedora profile
+
+On Fedora 45 x86_64 with Inkscape and inkscape-libs 1.4.4-5.fc45, the [private library package](scripts/fedora/README.md) keeps the installed executable, preferences, extensions and recent files. The installer adds a per-user GNOME launcher with the same desktop ID. SVG files already associated with Inkscape use that launcher. Direct calls to `/usr/bin/inkscape` keep using Fedora’s library.
+
+With the Fedora build dependencies installed, build the local package and test it in a disposable profile.
+
+```sh
+./scripts/fedora/package.sh
+./tests/fedora.sh
+```
+
+Follow the [installation and removal instructions](scripts/fedora/README.md) to enable it. If an update breaks compatibility, the launcher falls back to stock Inkscape. Check the Power Gradient row before saving a live master.
+
+### Use a separate development profile
+
 Tested on Fedora 45 x86_64 with Inkscape 1.4.4 installed. The build uses the matching resources in `/usr/share/inkscape`. Install the Inkscape 1.4.4 development dependencies, a C++20 GCC toolchain, CMake, Ninja, Git, curl, tar and xz before building. Required development libraries include GTKmm 3, GLibmm, 2Geom, Boost, GSL, Boehm GC, double-conversion, Potrace, Little CMS, libepoxy, libpng and libxslt.
 
 ```sh
@@ -41,7 +56,7 @@ cd PowerGradientLPE
 ./scripts/inkscape.sh
 ```
 
-The build script verifies the [official source archive](https://inkscape.org/release/inkscape-1.4.4/source/archive/xz/dl/) against its published SHA-256, applies [the integration patch](inkscape-1.4.4.patch), and copies the [effect sources](src/) into the extracted tree. It builds under `build/` and leaves the system installation untouched. The development configuration disables optimization, translations, Poppler and ImageMagick integration. Set `JOBS` to change the default of six parallel build jobs.
+The build script verifies the [official source archive](https://inkscape.org/release/inkscape-1.4.4/source/archive/xz/dl/) against its published SHA-256, applies the [integration](inkscape-1.4.4.patch) and [mesh export](inkscape-1.4.4-mesh.patch) patches, and copies the [effect sources](src/) into the extracted tree. It builds under `build/` and leaves the system installation untouched. The development configuration disables optimization, translations, Poppler and ImageMagick integration. Set `JOBS` to change the default of six parallel build jobs.
 
 The launcher uses a separate application ID and preferences directory. With no arguments it opens the first comparison sheet. To open either of the others, run one of the following commands.
 
@@ -59,15 +74,20 @@ The launcher uses a separate application ID and preferences directory. With no a
 
 ## Share as standard SVG
 
-Keep the editable master in Inkscape SVG. On a copy, open the dropdown in the **Power Gradient** row and choose **Flatten**. Save as **Plain SVG**. The separate **Path → Flatten** command performs a Boolean operation.
+Keep the editable master in Inkscape SVG. On a copy, open the **▼** menu in the **Power Gradient** row of Path Effects. Both commands replace the live stack with a selectable group, keeping the original object ID. The separate **Path → Flatten** command performs a Boolean operation.
 
-Each flattened stroke becomes a selectable group of clipped vector paths with standard linear gradients. An ordinary path’s interior fill remains separate. The result needs no live effect, mesh extension or raster image. Opening an unflattened master in stock Inkscape may show the straight source gradient.
+| Command | Result | When to use it |
+| --- | --- | --- |
+| **Flatten to Mesh** | One path with an editable mesh gradient. An ordinary stroke keeps its centerline and independent fill. A PowerStroke becomes a filled outline. | Continue editing in stock Inkscape. |
+| **Flatten to Portable SVG** | Clipped vector paths with standard linear gradients. No mesh, live effect or raster image is required. | Save as **Plain SVG** for browsers and other renderers. |
 
-To flatten just one path by ID and leave the other paths live, run the following command from the project root.
+To edit a mesh, double-click the group, select the path inside and choose the **Mesh** tool. Enable stroke handles for an ordinary stroke or fill handles for a PowerStroke outline. Editing the path after flattening no longer recalculates the gradient. Some SVG viewers omit mesh paint, even in a file saved as Plain SVG.
+
+To flatten one path by ID and leave the others live, run the following command from the project root. Use `power-gradient-flatten` in place of `power-gradient-flatten-mesh` for portable SVG.
 
 ```sh
 build/native/bin/inkscape examples/FigureEight.svg \
-  --actions='select-by-id:alongVariable;power-gradient-flatten' \
+  --actions='select-by-id:alongVariable;power-gradient-flatten-mesh' \
   -o build/one-flattened.svg
 ```
 
@@ -80,14 +100,15 @@ python3 tests/verify.py
 python3 scripts/render-comparisons.py
 ```
 
-The suite renders 18 cases, saves and reopens the live SVGs, checks the flattened groups and their references, and compares stock Inkscape and librsvg renders against the live output. It also checks moved stops and reversal on an unevenly divided path. The fully flattened sheets are written to `build/PowerGradient-flat.svg`, `build/Closed-flat.svg` and `build/FigureEight-flat.svg`.
+The suite renders 18 cases, saves and reopens the live SVGs, checks the flattened groups and their references, and compares stock Inkscape and librsvg renders against the live output. It also checks moved stops and reversal on an unevenly divided path. For each sheet, the suite writes `build/*-flat.svg` for portable output and `build/*-mesh.svg` for mesh output. Stock Inkscape renders, saves and reopens the mesh versions. Tests also cover transparency and coincident stops.
 
 ## Implementation and limits
 
 - The LPE keeps the incoming geometry and builds a Cairo mesh from the linear gradient at draw time. The original [Python prototype](Prototype/) generates a saved mesh and requires reapplication after edits.
 - For PowerStroke, the effect uses the input centerline and output outline. At crossings it matches opposite edges using width symmetry, tangent alignment and the previous width. Complex crossings, tight bends, cusps and abrupt width changes can still produce artifacts.
 - Use one continuous path. Unsupported input or excessive complexity falls back to normal paint. Limits include 256 stops, 4,096 sample points per contour and 32,000 grid vertices. Compound paths, markers, non-scaling strokes, arbitrary effect order and direct PDF export are outside the verified cases.
-- Flatten approximates the mesh with overlapping strips. Files can contain hundreds of paths per stroke. Tight bends, crossing boundaries and transparent stops can differ from the live rendering. Check the copy at the intended output size.
+- **Flatten to Mesh** fits curved patch edges to the live samples. Rows advance along the path to preserve crossing order. Very tight curves can still need many mesh handles.
+- **Flatten to Portable SVG** approximates the mesh with overlapping strips. Files can contain hundreds of paths per stroke. Tight bends, crossing boundaries and transparent stops can differ from the live rendering. Check the copy at the intended output size.
 - UI checks used a private headless Sway session on Wayland. Physical input and GNOME/Mutter remain unverified.
 
 The native C++ effect and the Inkscape source files modified by the patch carry the [GNU GPL version 2](LICENSES/GPL-2.0.txt) or later.
