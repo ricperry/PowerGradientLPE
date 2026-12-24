@@ -1,0 +1,295 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="1440"
+   height="900"
+   viewBox="0 0 1440 900"
+   version="1.1"
+   id="svg23"
+   sodipodi:docname="Closed.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs14">
+    <linearGradient
+       id="alongRamp">
+      <stop
+         offset="0"
+         style="stop-color:#ffab16;stop-opacity:1"
+         id="stop1" />
+      <stop
+         offset="0.28"
+         style="stop-color:#fa4364;stop-opacity:1"
+         id="stop2" />
+      <stop
+         offset="0.56"
+         style="stop-color:#9931cc;stop-opacity:1"
+         id="stop3" />
+      <stop
+         offset="0.78"
+         style="stop-color:#3340d4;stop-opacity:1"
+         id="stop4" />
+      <stop
+         offset="1"
+         style="stop-color:#00bcb7;stop-opacity:1"
+         id="stop5" />
+    </linearGradient>
+    <linearGradient
+       id="acrossRamp">
+      <stop
+         offset="0"
+         style="stop-color:#ddfff3;stop-opacity:1"
+         id="stop6" />
+      <stop
+         offset="0.24"
+         style="stop-color:#53efd3;stop-opacity:1"
+         id="stop7" />
+      <stop
+         offset="0.63"
+         style="stop-color:#078fc4;stop-opacity:1"
+         id="stop8" />
+      <stop
+         offset="1"
+         style="stop-color:#132c72;stop-opacity:1"
+         id="stop9" />
+    </linearGradient>
+    <linearGradient
+       id="loopRamp">
+      <stop
+         offset="0"
+         style="stop-color:#ffab16;stop-opacity:1"
+         id="stop10" />
+      <stop
+         offset="0.28"
+         style="stop-color:#fa4364;stop-opacity:1"
+         id="stop11" />
+      <stop
+         offset="0.56"
+         style="stop-color:#9931cc;stop-opacity:1"
+         id="stop12" />
+      <stop
+         offset="0.78"
+         style="stop-color:#3340d4;stop-opacity:1"
+         id="stop13" />
+      <stop
+         offset="1"
+         style="stop-color:#ffab16;stop-opacity:1"
+         id="stop14" />
+    </linearGradient>
+    <inkscape:path-effect
+       id="alongOrdinaryPaint"
+       effect="powergradient"
+       mapping="along"
+       is_visible="true"
+       lpeversion="1"
+       reverse="false" />
+    <inkscape:path-effect
+       effect="powerstroke"
+       id="alongVariableWidth"
+       is_visible="true"
+       lpeversion="1"
+       offset_points="0,18 | 0.9,45 | 2,20 | 3.1,40"
+       not_jump="false"
+       sort_points="true"
+       interpolator_type="CentripetalCatmullRom"
+       interpolator_beta="0.2"
+       start_linecap_type="zerowidth"
+       linejoin_type="round"
+       miter_limit="4"
+       scale_width="1"
+       end_linecap_type="zerowidth"
+       message="" />
+    <inkscape:path-effect
+       id="alongVariablePaint"
+       effect="powergradient"
+       mapping="along"
+       is_visible="true"
+       lpeversion="1"
+       reverse="false" />
+    <inkscape:path-effect
+       id="centerOrdinaryPaint"
+       effect="powergradient"
+       mapping="center"
+       is_visible="true"
+       lpeversion="1"
+       reverse="false" />
+    <inkscape:path-effect
+       effect="powerstroke"
+       id="centerVariableWidth"
+       is_visible="true"
+       lpeversion="1"
+       offset_points="0,18 | 0.9,45 | 2,20 | 3.1,40"
+       not_jump="false"
+       sort_points="true"
+       interpolator_type="CentripetalCatmullRom"
+       interpolator_beta="0.2"
+       start_linecap_type="zerowidth"
+       linejoin_type="round"
+       miter_limit="4"
+       scale_width="1"
+       end_linecap_type="zerowidth"
+       message="" />
+    <inkscape:path-effect
+       id="centerVariablePaint"
+       effect="powergradient"
+       mapping="center"
+       is_visible="true"
+       lpeversion="1"
+       reverse="false" />
+    <inkscape:path-effect
+       id="acrossOrdinaryPaint"
+       effect="powergradient"
+       mapping="across"
+       is_visible="true"
+       lpeversion="1"
+       reverse="false" />
+    <inkscape:path-effect
+       effect="powerstroke"
+       id="acrossVariableWidth"
+       is_visible="true"
+       lpeversion="1"
+       offset_points="0,18 | 0.9,45 | 2,20 | 3.1,40"
+       not_jump="false"
+       sort_points="true"
+       interpolator_type="CentripetalCatmullRom"
+       interpolator_beta="0.2"
+       start_linecap_type="zerowidth"
+       linejoin_type="round"
+       miter_limit="4"
+       scale_width="1"
+       end_linecap_type="zerowidth"
+       message="" />
+    <inkscape:path-effect
+       id="acrossVariablePaint"
+       effect="powergradient"
+       mapping="across"
+       is_visible="true"
+       lpeversion="1"
+       reverse="false" />
+  </defs>
+  <sodipodi:namedview
+     inkscape:zoom="0.67"
+     inkscape:cx="720"
+     inkscape:cy="450"
+     id="namedview14"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1" />
+  <rect
+     id="paper"
+     width="1440"
+     height="900"
+     fill="#f8fafb"
+     sodipodi:insensitive="true" />
+  <text
+     x="55"
+     y="47"
+     fill="#52667b"
+     style="font-family:DejaVu Sans;font-weight:bold;font-size:17px"
+     id="text14">POWER GRADIENT    /    CLOSED STROKES</text>
+  <path
+     d="M55,69 H1385"
+     stroke="#cad5dd"
+     id="path14" />
+  <text
+     x="98"
+     y="119"
+     fill="#182538"
+     style="font-family:DejaVu Sans;font-weight:bold;font-size:27px"
+     id="text15">Along the path</text>
+  <path
+     id="alongOrdinary"
+     style="fill:#e4ebf1;stroke-width:54;stroke:url(#alongRamp)"
+     transform="translate(270,332)"
+     inkscape:original-d="M 0,-126 C 69.588,-126 126,-69.588 126,0 S 69.588,126 0,126 -126,69.588 -126,0 -69.588,-126 0,-126 Z"
+     inkscape:path-effect="#alongOrdinaryPaint"
+     d="M 0,-126 C 69.588,-126 126,-69.588 126,0 S 69.588,126 0,126 -126,69.588 -126,0 -69.588,-126 0,-126 Z" />
+  <text
+     x="98"
+     y="161"
+     fill="#52667b"
+     style="font-family:DejaVu Sans;font-weight:bold;font-size:17px"
+     id="text16">ORDINARY STROKE</text>
+  <path
+     id="alongVariable"
+     style="stroke:none;fill:url(#loopRamp)"
+     transform="translate(270,719)"
+     inkscape:original-d="M 0,-126 C 69.588,-126 126,-69.588 126,0 S 69.588,126 0,126 -126,69.588 -126,0 -69.588,-126 0,-126 Z"
+     inkscape:path-effect="#alongVariableWidth;#alongVariablePaint"
+     d="m 0,-108 c 0,0 -0.27825935,-0.0465 0,0 10.087379,1.68516 24.394041,6.67075 38.316902,17.265661 9.79825,7.456196 18.232926,16.779943 24.878813,27.538624 6.248009,10.114575 10.37459,20.594813 13.091391,30.989463 1.705396,6.524948 2.82102,12.865651 3.650681,19.012512 0.569075,4.2162102 1.068547,8.6391159 1.384796,13.19374 0.764202,11.006073 0.54178,22.296159 -1.601488,33.6587 C 77.613716,44.830966 73.606462,56.236676 66.936565,66.936558 60.334798,77.527145 51.269621,87.13915 39.80743,94.258351 28.280276,101.4179 14.664106,105.813 0,106 -14.65049,106.18683 -28.439985,102.25547 -40.325983,95.484351 -52.13374,88.757807 -61.736846,79.442931 -68.945447,68.945456 -76.221851,58.349239 -80.907524,46.812492 -83.568784,35.286132 -86.28084,23.539766 -86.930582,11.694581 -86.274727,1.8087933e-6 -86.003566,-4.8350829 -85.501217,-9.5127501 -84.872574,-13.998645 c 0.915225,-6.530906 2.2469,-13.218584 4.265109,-20.034962 3.210845,-10.844438 8.035804,-21.555567 14.953785,-31.620073 7.356764,-10.702859 16.434173,-19.713998 26.642748,-26.721536 C -24.515446,-102.32545 -10.05177,-106.63175 0,-108 Z m 0,-36 c -12.869649,-1.3221 -33.969061,-2.67434 -59.078943,4.17859 -17.827459,4.86543 -36.403765,13.56735 -53.458377,27.28409 -16.05286,12.911047 -29.58712,29.36644 -39.05184,48.481043 -5.94863,12.013649 -10.03241,24.56802 -12.24002,37.179154 -1.51905,8.677699 -2.1687,17.6786579 -1.89609,26.877123 0.66738,22.519108 6.82696,43.906247 17.09743,62.803741 10.00973,18.417738 23.65758,34.02577 39.38229,46.441809 15.600048,12.3176 33.133343,21.42778 51.481658,27.46672 C -39.282243,142.7951 -19.854056,145.81489 0,146 c 19.854864,0.18512 39.453533,-2.36902 58.282445,-8.06173 18.707623,-5.65603 36.764771,-14.45865 52.971985,-26.68383 16.34065,-12.325834 30.6528,-28.044993 41.2211,-46.823266 C 163.32,45.162188 169.89664,23.194437 170.67742,3.5117171e-6 170.99618,-9.4693349 170.34159,-18.743324 168.76397,-27.682028 166.47094,-40.674099 162.16956,-53.586021 155.90952,-65.883632 145.94466,-85.459184 131.72111,-102.12775 114.99528,-114.99528 97.22329,-128.66766 78.015208,-137.03543 59.772974,-141.46229 34.10111,-147.6921 12.825774,-145.61705 0,-144 c -0.36869936,0.0465 0,0 0,0 z" />
+  <text
+     x="98"
+     y="548"
+     fill="#52667b"
+     style="font-family:DejaVu Sans;font-weight:bold;font-size:17px"
+     id="text17">POWERSTROKE</text>
+  <text
+     x="548"
+     y="119"
+     fill="#182538"
+     style="font-family:DejaVu Sans;font-weight:bold;font-size:27px"
+     id="text18">Center to both edges</text>
+  <path
+     id="centerOrdinary"
+     style="fill:#e4ebf1;stroke-width:54;stroke:url(#acrossRamp)"
+     transform="translate(720,332)"
+     inkscape:original-d="M 0,-126 C 69.588,-126 126,-69.588 126,0 S 69.588,126 0,126 -126,69.588 -126,0 -69.588,-126 0,-126 Z"
+     inkscape:path-effect="#centerOrdinaryPaint"
+     d="M 0,-126 C 69.588,-126 126,-69.588 126,0 S 69.588,126 0,126 -126,69.588 -126,0 -69.588,-126 0,-126 Z" />
+  <text
+     x="548"
+     y="161"
+     fill="#52667b"
+     style="font-family:DejaVu Sans;font-weight:bold;font-size:17px"
+     id="text19">ORDINARY STROKE</text>
+  <path
+     id="centerVariable"
+     style="stroke:none;fill:url(#acrossRamp)"
+     transform="translate(720,719)"
+     inkscape:original-d="M 0,-126 C 69.588,-126 126,-69.588 126,0 S 69.588,126 0,126 -126,69.588 -126,0 -69.588,-126 0,-126 Z"
+     inkscape:path-effect="#centerVariableWidth;#centerVariablePaint"
+     d="m 0,-108 c 0,0 -0.27825935,-0.0465 0,0 10.087379,1.68516 24.394041,6.67075 38.316902,17.265661 9.79825,7.456196 18.232926,16.779943 24.878813,27.538624 6.248009,10.114575 10.37459,20.594813 13.091391,30.989463 1.705396,6.524948 2.82102,12.865651 3.650681,19.012512 0.569075,4.2162102 1.068547,8.6391159 1.384796,13.19374 0.764202,11.006073 0.54178,22.296159 -1.601488,33.6587 C 77.613716,44.830966 73.606462,56.236676 66.936565,66.936558 60.334798,77.527145 51.269621,87.13915 39.80743,94.258351 28.280276,101.4179 14.664106,105.813 0,106 -14.65049,106.18683 -28.439985,102.25547 -40.325983,95.484351 -52.13374,88.757807 -61.736846,79.442931 -68.945447,68.945456 -76.221851,58.349239 -80.907524,46.812492 -83.568784,35.286132 -86.28084,23.539766 -86.930582,11.694581 -86.274727,1.8087933e-6 -86.003566,-4.8350829 -85.501217,-9.5127501 -84.872574,-13.998645 c 0.915225,-6.530906 2.2469,-13.218584 4.265109,-20.034962 3.210845,-10.844438 8.035804,-21.555567 14.953785,-31.620073 7.356764,-10.702859 16.434173,-19.713998 26.642748,-26.721536 C -24.515446,-102.32545 -10.05177,-106.63175 0,-108 Z m 0,-36 c -12.869649,-1.3221 -33.969061,-2.67434 -59.078943,4.17859 -17.827459,4.86543 -36.403765,13.56735 -53.458377,27.28409 -16.05286,12.911047 -29.58712,29.36644 -39.05184,48.481043 -5.94863,12.013649 -10.03241,24.56802 -12.24002,37.179154 -1.51905,8.677699 -2.1687,17.6786579 -1.89609,26.877123 0.66738,22.519108 6.82696,43.906247 17.09743,62.803741 10.00973,18.417738 23.65758,34.02577 39.38229,46.441809 15.600048,12.3176 33.133343,21.42778 51.481658,27.46672 C -39.282243,142.7951 -19.854056,145.81489 0,146 c 19.854864,0.18512 39.453533,-2.36902 58.282445,-8.06173 18.707623,-5.65603 36.764771,-14.45865 52.971985,-26.68383 16.34065,-12.325834 30.6528,-28.044993 41.2211,-46.823266 C 163.32,45.162188 169.89664,23.194437 170.67742,3.5117171e-6 170.99618,-9.4693349 170.34159,-18.743324 168.76397,-27.682028 166.47094,-40.674099 162.16956,-53.586021 155.90952,-65.883632 145.94466,-85.459184 131.72111,-102.12775 114.99528,-114.99528 97.22329,-128.66766 78.015208,-137.03543 59.772974,-141.46229 34.10111,-147.6921 12.825774,-145.61705 0,-144 c -0.36869936,0.0465 0,0 0,0 z" />
+  <text
+     x="548"
+     y="548"
+     fill="#52667b"
+     style="font-family:DejaVu Sans;font-weight:bold;font-size:17px"
+     id="text20">POWERSTROKE</text>
+  <text
+     x="998"
+     y="119"
+     fill="#182538"
+     style="font-family:DejaVu Sans;font-weight:bold;font-size:27px"
+     id="text21">Edge to edge</text>
+  <path
+     id="acrossOrdinary"
+     style="fill:#e4ebf1;stroke-width:54;stroke:url(#acrossRamp)"
+     transform="translate(1170,332)"
+     inkscape:original-d="M 0,-126 C 69.588,-126 126,-69.588 126,0 S 69.588,126 0,126 -126,69.588 -126,0 -69.588,-126 0,-126 Z"
+     inkscape:path-effect="#acrossOrdinaryPaint"
+     d="M 0,-126 C 69.588,-126 126,-69.588 126,0 S 69.588,126 0,126 -126,69.588 -126,0 -69.588,-126 0,-126 Z" />
+  <text
+     x="998"
+     y="161"
+     fill="#52667b"
+     style="font-family:DejaVu Sans;font-weight:bold;font-size:17px"
+     id="text22">ORDINARY STROKE</text>
+  <path
+     id="acrossVariable"
+     style="stroke:none;fill:url(#acrossRamp)"
+     transform="translate(1170,719)"
+     inkscape:original-d="M 0,-126 C 69.588,-126 126,-69.588 126,0 S 69.588,126 0,126 -126,69.588 -126,0 -69.588,-126 0,-126 Z"
+     inkscape:path-effect="#acrossVariableWidth;#acrossVariablePaint"
+     d="m 0,-108 c 0,0 -0.27825935,-0.0465 0,0 10.087379,1.68516 24.394041,6.67075 38.316902,17.265661 9.79825,7.456196 18.232926,16.779943 24.878813,27.538624 6.248009,10.114575 10.37459,20.594813 13.091391,30.989463 1.705396,6.524948 2.82102,12.865651 3.650681,19.012512 0.569075,4.2162102 1.068547,8.6391159 1.384796,13.19374 0.764202,11.006073 0.54178,22.296159 -1.601488,33.6587 C 77.613716,44.830966 73.606462,56.236676 66.936565,66.936558 60.334798,77.527145 51.269621,87.13915 39.80743,94.258351 28.280276,101.4179 14.664106,105.813 0,106 -14.65049,106.18683 -28.439985,102.25547 -40.325983,95.484351 -52.13374,88.757807 -61.736846,79.442931 -68.945447,68.945456 -76.221851,58.349239 -80.907524,46.812492 -83.568784,35.286132 -86.28084,23.539766 -86.930582,11.694581 -86.274727,1.8087933e-6 -86.003566,-4.8350829 -85.501217,-9.5127501 -84.872574,-13.998645 c 0.915225,-6.530906 2.2469,-13.218584 4.265109,-20.034962 3.210845,-10.844438 8.035804,-21.555567 14.953785,-31.620073 7.356764,-10.702859 16.434173,-19.713998 26.642748,-26.721536 C -24.515446,-102.32545 -10.05177,-106.63175 0,-108 Z m 0,-36 c -12.869649,-1.3221 -33.969061,-2.67434 -59.078943,4.17859 -17.827459,4.86543 -36.403765,13.56735 -53.458377,27.28409 -16.05286,12.911047 -29.58712,29.36644 -39.05184,48.481043 -5.94863,12.013649 -10.03241,24.56802 -12.24002,37.179154 -1.51905,8.677699 -2.1687,17.6786579 -1.89609,26.877123 0.66738,22.519108 6.82696,43.906247 17.09743,62.803741 10.00973,18.417738 23.65758,34.02577 39.38229,46.441809 15.600048,12.3176 33.133343,21.42778 51.481658,27.46672 C -39.282243,142.7951 -19.854056,145.81489 0,146 c 19.854864,0.18512 39.453533,-2.36902 58.282445,-8.06173 18.707623,-5.65603 36.764771,-14.45865 52.971985,-26.68383 16.34065,-12.325834 30.6528,-28.044993 41.2211,-46.823266 C 163.32,45.162188 169.89664,23.194437 170.67742,3.5117171e-6 170.99618,-9.4693349 170.34159,-18.743324 168.76397,-27.682028 166.47094,-40.674099 162.16956,-53.586021 155.90952,-65.883632 145.94466,-85.459184 131.72111,-102.12775 114.99528,-114.99528 97.22329,-128.66766 78.015208,-137.03543 59.772974,-141.46229 34.10111,-147.6921 12.825774,-145.61705 0,-144 c -0.36869936,0.0465 0,0 0,0 z" />
+  <text
+     x="998"
+     y="548"
+     fill="#52667b"
+     style="font-family:DejaVu Sans;font-weight:bold;font-size:17px"
+     id="text23">POWERSTROKE</text>
+</svg>

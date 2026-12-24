@@ -1,0 +1,184 @@
+--- a/src/live_effects/CMakeLists.txt
++++ b/src/live_effects/CMakeLists.txt
+@@ -43,6 +43,7 @@
+ 	lpe-powerclip.cpp
+ 	lpe-powermask.cpp
+ 	lpe-powerstroke.cpp
++	lpe-powergradient.cpp
+ 	lpe-pts2ellipse.cpp
+ 	lpe-recursiveskeleton.cpp
+ 	lpe-rough-hatches.cpp
+@@ -141,6 +142,7 @@
+ 	lpe-powerclip.h
+ 	lpe-powermask.h
+ 	lpe-powerstroke.h
++	lpe-powergradient.h
+ 	lpe-pts2ellipse.h
+ 	lpe-recursiveskeleton.h
+ 	lpe-rough-hatches.h
+--- a/src/live_effects/effect-enum.h
++++ b/src/live_effects/effect-enum.h
+@@ -59,6 +59,7 @@
+     BOOL_OP,
+     SLICE,
+     TILING,
++    POWERGRADIENT,
+     // PUT NEW LPE BEFORE EXPERIMENTAL IN THE SAME ORDER AS IN effect.cpp
+     // Visible Experimental LPE's
+     ANGLE_BISECTOR,
+--- a/src/live_effects/effect.cpp
++++ b/src/live_effects/effect.cpp
+@@ -62,6 +62,7 @@
+ #include "live_effects/lpe-powerclip.h"
+ #include "live_effects/lpe-powermask.h"
+ #include "live_effects/lpe-powerstroke.h"
++#include "live_effects/lpe-powergradient.h"
+ #include "live_effects/lpe-pts2ellipse.h"
+ #include "live_effects/lpe-recursiveskeleton.h"
+ #include "live_effects/lpe-roughen.h"
+@@ -691,6 +692,15 @@
+         false ,//on_text
+         false ,//experimental
+     },
++    {
++        POWERGRADIENT,
++        NC_("path effect", "Power Gradient"),
++        "powergradient",
++        "powerstroke",
++        N_("Follow a stroke with its linear gradient. Place after Power stroke for variable widths."),
++        LPECategory::EditTools,
++        true, false, false, false, false, false
++    },
+     // VISIBLE experimental LPEs
+     {
+         ANGLE_BISECTOR,
+@@ -1110,6 +1120,9 @@
+         case SLICE:
+             neweffect = static_cast<Effect *>(new LPESlice(lpeobj));
+             break;
++        case POWERGRADIENT:
++            neweffect = new LPEPowerGradient(lpeobj);
++            break;
+         case TILING:
+             neweffect = static_cast<Effect*> ( new LPETiling(lpeobj) );
+             break;
+--- a/src/actions/actions-paths.cpp
++++ b/src/actions/actions-paths.cpp
+@@ -21,6 +21,8 @@
+ #include "inkscape-application.h"
+ #include "inkscape-window.h"
+ #include "selection.h"            // Selection
++#include "live_effects/effect.h"
++#include "object/sp-lpe-item.h"
+ #include "selection-chemistry.h"  // SelectionHelper
+ #include "path/path-offset.h"
+ #include "ui/icon-names.h"
+@@ -111,6 +113,20 @@
+     Inkscape::DocumentUndo::done(selection->document(), "Fracture", INKSCAPE_ICON("path-fracture"));
+ }
+ 
++static void flatten_power_gradient(InkscapeApplication *app)
++{
++    auto selection = app->get_active_selection();
++    auto item = dynamic_cast<SPLPEItem *>(selection->singleItem());
++    if (!item) return;
++    auto effect = item->getFirstPathEffectOfType(Inkscape::LivePathEffect::POWERGRADIENT);
++    if (!effect || !item->setCurrentPathEffect(effect->getLPEObj())) return;
++    auto result = item->flattenCurrentPathEffect();
++    if (result && result != item) {
++        selection->set(result);
++        Inkscape::DocumentUndo::done(selection->document(), _("Flatten Power Gradient"), INKSCAPE_ICON("dialog-path-effects"));
++    }
++}
++
+ void select_path_flatten(InkscapeApplication *app)
+ {
+     auto selection = app->get_active_selection();
+@@ -255,6 +271,7 @@
+     {"app.path-break-apart",         N_("Break Apart"),              SECTION, N_("Break selected paths into subpaths")},
+     {"app.path-split",               N_("Split Apart"),              SECTION, N_("Split selected paths into non-overlapping sections")},
+     {"app.path-fracture",            N_("Fracture"),                 SECTION, N_("Fracture one or more overlapping objects into all possible segments")},
++    {"app.power-gradient-flatten",   N_("Flatten Power Gradient"),   SECTION, N_("Convert one Power Gradient to a group of SVG paths")},
+     {"app.path-flatten",             NC_("Path flatten", "Flatten"), SECTION, N_("Flatten one or more overlapping objects into their visible parts")},
+     {"app.path-fill-between-paths",  N_("Fill between paths"),       SECTION, N_("Create a fill object using the selected paths")},
+     {"app.path-simplify",            N_("Simplify"),                 SECTION, N_("Simplify selected paths (remove extra nodes)")},
+@@ -288,6 +305,7 @@
+     gapp->add_action(               "path-break-apart",        sigc::bind(sigc::ptr_fun(&select_path_break_apart),   app));
+     gapp->add_action(               "path-split",              sigc::bind(sigc::ptr_fun(&select_path_split),         app));
+     gapp->add_action(               "path-fracture",           sigc::bind(sigc::ptr_fun(&select_path_fracture),      app));
++    gapp->add_action("power-gradient-flatten", sigc::bind(sigc::ptr_fun(&flatten_power_gradient), app));
+     gapp->add_action(               "path-flatten",            sigc::bind(sigc::ptr_fun(&select_path_flatten) ,      app));
+     gapp->add_action(               "path-fill-between-paths", sigc::bind(sigc::ptr_fun(&fill_between_paths),        app));
+     gapp->add_action(               "path-simplify",           sigc::bind(sigc::ptr_fun(&select_path_simplify),      app));
+--- a/src/display/nr-style.cpp
++++ b/src/display/nr-style.cpp
+@@ -19,6 +19,7 @@
+ #include "display/drawing-surface.h"
+ 
+ #include "object/sp-paint-server.h"
++#include "live_effects/lpe-powergradient.h"
+ 
+ namespace Inkscape {
+ 
+@@ -155,6 +156,9 @@
+     stroke.set(style_stroke);
+     stroke.opacity = SP_SCALE24_TO_FLOAT(style->stroke_opacity.value);
+     stroke_width = style->stroke_width.computed;
++    if (stroke.server || fill.server) {
++        LivePathEffect::LPEPowerGradient::applyPaint(*style, *this);
++    }
+     hairline = style->stroke_extensions.hairline;
+     switch (style->stroke_linecap.computed) {
+         case SP_STROKE_LINECAP_ROUND:
+--- a/src/object/sp-lpe-item.cpp
++++ b/src/object/sp-lpe-item.cpp
+@@ -27,6 +27,7 @@
+ #include "display/curve.h"
+ #include "inkscape.h"
+ #include "live_effects/effect.h"
++#include "live_effects/lpe-powergradient.h"
+ #include "live_effects/lpe-bool.h"
+ #include "live_effects/lpe-clone-original.h"
+ #include "live_effects/lpe-copy_rotate.h"
+@@ -106,6 +107,10 @@
+ void SPLPEItem::set(SPAttr key, gchar const* value) {
+     switch (key) {
+         case SPAttr::INKSCAPE_PATH_EFFECT:
++            // Drop the drawing-only paint when the effect is removed or undone.
++            if (hasPathEffectOfType(Inkscape::LivePathEffect::POWERGRADIENT)) {
++                requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
++            }
+             this->current_path_effect = nullptr;
+ 
+             // Disable the path effects while populating the LPE list
+@@ -838,6 +843,9 @@
+ 
+ SPLPEItem *SPLPEItem::flattenCurrentPathEffect()
+ {
++    if (auto effect = getCurrentLPE(); effect && effect->effectType() == Inkscape::LivePathEffect::POWERGRADIENT) {
++        return Inkscape::LivePathEffect::LPEPowerGradient::flatten(this);
++    }
+     auto const lperef = getCurrentLPEReference();
+     if (!lperef)
+         return nullptr;
+--- a/src/object/sp-shape.cpp
++++ b/src/object/sp-shape.cpp
+@@ -42,6 +42,7 @@
+ #include "snap-candidate.h"
+ #include "snap-preferences.h"
+ #include "live_effects/lpeobject.h"
++#include "live_effects/effect-enum.h"
+ 
+ #define noSHAPE_VERBOSE
+ 
+@@ -169,6 +170,10 @@
+             if (flags & SP_OBJECT_MODIFIED_FLAG) {
+                 auto sh = static_cast<Inkscape::DrawingShape*>(v.drawingitem.get());
+                 sh->setPath(_curve);
++                // Geometry edits also change the gradient frame, even with unchanged CSS.
++                if (hasPathEffectOfType(Inkscape::LivePathEffect::POWERGRADIENT)) {
++                    sh->setStyle(style, context_style);
++                }
+             }
+         }
+     }

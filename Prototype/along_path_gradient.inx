@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<inkscape-extension xmlns="http://www.inkscape.org/namespace/inkscape/extension">
+  <name>Path Gradients</name>
+  <id>org.pathgradients.ribbon</id>
+  <param name="mode" type="optiongroup" appearance="combo" gui-text="Direction">
+    <option value="along">Along the path</option>
+    <option value="across">Center to both edges</option>
+  </param>
+  <param name="source" type="optiongroup" appearance="combo" gui-text="Colors">
+    <option value="auto">Use gradient stops if available</option>
+    <option value="pair">Use the two colors below</option>
+  </param>
+  <param name="first" type="color" appearance="colorbutton" gui-text="Start or center">0x0CCEC5FF</param>
+  <param name="last" type="color" appearance="colorbutton" gui-text="End or edges">0x5523C8FF</param>
+  <param name="reverse" type="bool" gui-text="Reverse colors">false</param>
+  <param name="quality" type="optiongroup" appearance="combo" gui-text="Mesh detail">
+    <option value="normal">Normal</option>
+    <option value="fine">Fine</option>
+  </param>
+  <label>Choose a single path or PowerStroke. To supply your own stops,</label>
+  <label>also select a rectangle with a linear or radial gradient fill.</label>
+  <label>Reapply after editing the path, width, or gradient stops.</label>
+  <effect needs-live-preview="true">
+    <object-type>all</object-type>
+    <effects-menu><submenu name="Styles"/></effects-menu>
+  </effect>
+  <script><command location="inx" interpreter="python">along_path_gradient.py</command></script>
+</inkscape-extension>
