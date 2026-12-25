@@ -417,6 +417,9 @@ if __name__ == "__main__":
         print(binary, version)
         assert "1.4.4" in version
     print(run("python3", ROOT/"tests/taper.py", "--inkscape", NATIVE))
+    print(run("python3", ROOT/"tests/petal.py", "--inkscape", NATIVE))
+    print(run("python3", ROOT/"tests/glint.py", "--inkscape", NATIVE))
+    print(run("python3", ROOT/"tests/materials.py"))
     print(run("python3", ROOT/"tests/strips.py"))
     print(run("python3", ROOT/"tests/positions.py"))
     print(run("python3", ROOT/"tests/sampling.py"))

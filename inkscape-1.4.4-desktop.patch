@@ -1,0 +1,34 @@
+--- a/src/ui/dialog/livepatheffect-editor.cpp
++++ b/src/ui/dialog/livepatheffect-editor.cpp
+@@ -174,7 +174,7 @@
+         return Gtk::EVENT_SEQUENCE_NONE;
+     });
+
+-    auto studio = Inkscape::LivePathEffect::LPEPowerGradient::studio();
++    auto studio = Inkscape::LivePathEffect::LPEPowerGradient::studio([this] { return getDesktop(); });
+     _LPEContainer.pack_start(*studio, Gtk::PACK_SHRINK);
+     _LPEContainer.reorder_child(*studio, 1);
+     setMenu();
+@@ -685,7 +685,11 @@
+                 effectwidget = nullptr;
+             }
+
+-            effectwidget = lpe->newWidget();
++            if (auto pg = dynamic_cast<LivePathEffect::LPEPowerGradient *>(lpe)) {
++                effectwidget = pg->newWidget(getDesktop());
++            } else {
++                effectwidget = lpe->newWidget();
++            }
+
+             if (UI::get_children(*effectwidget).empty()) {
+                 auto const label = Gtk::make_managed<Gtk::Label>("", Gtk::ALIGN_START, Gtk::ALIGN_CENTER);
+@@ -998,7 +1002,8 @@
+     if (LPEExpanderCurrent) {
+         _LPESelectionInfo.set_visible(false);
+         LPEExpanderCurrent->set_expanded(true);
+-        if (auto const current_window = dynamic_cast<Gtk::Window *>(LPEExpanderCurrent->get_toplevel())) {
++        if (auto const current_window = dynamic_cast<Gtk::Window *>(LPEExpanderCurrent->get_toplevel());
++            current_window && LPEExpanderCurrent->get_can_focus()) {
+             current_window->set_focus(*LPEExpanderCurrent);
+         }
+     }

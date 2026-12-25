@@ -1,10 +1,12 @@
 # Power Gradient for Inkscape
 
-> **[Download Power Gradient v0.2.0 for Fedora 45 x86_64](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.2.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz)**<br>
+> **[Download Power Gradient v0.3.0 for Fedora 45 x86_64](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz)**<br>
 > **No compilation or administrator access required.** Requires Fedora’s `inkscape` and `inkscape-libs` RPMs at `1.4.4-5.fc45`.<br>
-> [Installation instructions](#install-on-fedora-45) · [Release notes](https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.2.0) · [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.2.0/SHA256SUMS)
+> [Installation instructions](#install-on-fedora-45) · [Release notes](https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.3.0) · [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.0/SHA256SUMS)
 
-**New in v0.2.0** · [Edit up to five gradients on the canvas](#edit-stops-on-the-canvas), [move highlights across a stroke](#move-a-reflection-across-a-stroke) and [reuse shading presets](#reuse-a-treatment). The Fedora download includes the new controls, drawing diagnostics and a fix for gradients disappearing at tapered ends.
+**New in v0.3.0** · [Browse 28 materials](#browse-materials), [edit strips in a separate window](#smooth-positions-and-the-unfolded-editor) and enable [high-quality rendering](docs/adaptive-sampling.md) for PNG export. Thin PowerStrokes with pointed tips keep their shading after saving at default SVG precision.
+
+[Open the editable materials sheet](examples/Materials.svg) · [View the full-size Quality PNG](docs/images/Materials.png) · [Download the matching source bundle](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.0/PowerGradient-0.3.0-source.tar.xz)
 
 Power Gradient is a Live Path Effect that lets a gradient follow a stroke around bends, through crossings and across changes in width. Edit the stops in **Path Effects** or with the **Gradient tool** (G), then reshape the path or drag a PowerStroke width handle. The shading follows the edit.
 
@@ -73,7 +75,7 @@ inkscape-libs-1.4.4-5.fc45.x86_64
 
 This package only works with those Fedora RPMs. Flatpak, Snap and AppImage installations are unsupported.
 
-**2. Download and verify.** The archive name is the same as in earlier releases. Save the [Fedora archive](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.2.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz) and [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.2.0/SHA256SUMS) from **v0.2.0** in a new, empty folder. Open a terminal there and run the following command.
+**2. Download and verify.** The archive name is the same as in earlier releases. Save the [Fedora archive](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz) and [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.0/SHA256SUMS) from **v0.3.0** in a new, empty folder. Open a terminal there and run the following command.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -87,7 +89,7 @@ cd PowerGradient-1.4.4-5.fc45.x86_64 &&
 ./power-gradient status
 ```
 
-**Upgrading from v0.1.0 or v0.1.1?** Once the new package passes the check, remove the old installation with the command below. This keeps your preferences and recent files. Skip this command for a first install.
+**Upgrading from an earlier release?** Once the new package passes the check, remove the old installation with the command below. This keeps your preferences and recent files. Skip this command for a first install.
 
 ```sh
 ~/.local/lib/inkscape-power-gradient/power-gradient remove
@@ -99,7 +101,7 @@ Install from the new package directory. If the installer reports an existing lau
 ./power-gradient install
 ```
 
-**4. Try it.** Launch Inkscape from GNOME and open a copy of **Ribbons.svg** from the extracted folder. Select the gold ribbon at the bottom left, press **G** and click a dashed guide. Drag a stop along the blue curve. Open **Path → Path Effects** to edit the selected strip. The archive also includes **Studio.svg** with nine more examples.
+**4. Try it.** Launch Inkscape from GNOME and open a copy of **Materials.svg** from the extracted folder. Select a sample and open **Path → Path Effects**. Expand **Power Gradient presets & checks** and choose **Materials**. Search for `M03` and click **Apply independently** to shade just that path in polished gold. The archive also includes [Ribbons.svg](examples/Ribbons.svg) for [on-canvas editing](#edit-stops-on-the-canvas) and [Studio.svg](examples/Studio.svg) with nine more examples.
 
 Keep an editable master in Inkscape SVG. Older builds do not understand the extra strips, positions or preset links. [Flatten a copy](#share-as-standard-svg) before sharing with someone using another version.
 
@@ -120,7 +122,7 @@ Follow the [installation and removal instructions](scripts/fedora/README.md) to 
 
 ### Use a separate development profile
 
-Tested on Fedora 45 x86_64 with Inkscape 1.4.4 installed. The build uses the matching resources in `/usr/share/inkscape`. Install the Inkscape 1.4.4 development dependencies, a C++20 GCC toolchain, CMake, Ninja, glib-compile-resources, Git, curl, tar and xz before building. Required development libraries include GTKmm 3, GLibmm, 2Geom, Boost, GSL, Boehm GC, double-conversion, Potrace, Little CMS, libepoxy, libpng and libxslt.
+Tested on Fedora 45 x86_64 with Inkscape 1.4.4 installed. The build uses the matching resources in `/usr/share/inkscape`. Install the Inkscape 1.4.4 development dependencies, a C++20 GCC toolchain, CMake, Ninja, Python 3, glib-compile-resources, Git, curl, tar and xz before building. Required development libraries include GTKmm 3, GLibmm, 2Geom, Boost, GSL, Boehm GC, double-conversion, Potrace, Little CMS, libepoxy, libpng and libxslt.
 
 ```sh
 git clone https://github.com/ricperry/PowerGradientLPE.git
@@ -129,7 +131,7 @@ cd PowerGradientLPE
 ./scripts/inkscape.sh
 ```
 
-The build script verifies the [official source archive](https://inkscape.org/release/inkscape-1.4.4/source/archive/xz/dl/) against its published SHA-256, applies the [integration](inkscape-1.4.4.patch), [mesh export](inkscape-1.4.4-mesh.patch), [parallel editor and resource](inkscape-1.4.4-parallel.patch), [mesh quality](inkscape-1.4.4-quality.patch), [PowerStroke opacity](inkscape-1.4.4-opacity.patch), [strip positions and presets](inkscape-1.4.4-studio.patch), [canvas guides](inkscape-1.4.4-guides.patch) and [unfolded editor](inkscape-1.4.4-unfolded.patch) patches, and copies the [effect sources](src/) into the extracted tree. It builds under `build/` and leaves the system installation untouched. The development configuration disables optimization, translations, Poppler and ImageMagick integration. Set `JOBS` to change the default of six parallel build jobs.
+The build script verifies the [official source archive](https://inkscape.org/release/inkscape-1.4.4/source/archive/xz/dl/) against its published SHA-256, applies the [integration](inkscape-1.4.4.patch), [mesh export](inkscape-1.4.4-mesh.patch), [parallel editor and resource](inkscape-1.4.4-parallel.patch), [mesh quality](inkscape-1.4.4-quality.patch), [PowerStroke opacity](inkscape-1.4.4-opacity.patch), [strip positions and presets](inkscape-1.4.4-studio.patch), [canvas guides](inkscape-1.4.4-guides.patch), [unfolded editor](inkscape-1.4.4-unfolded.patch) and [desktop integration](inkscape-1.4.4-desktop.patch) patches, and copies the [effect sources](src/) into the extracted tree. It builds under `build/` and leaves the system installation untouched. The development configuration disables optimization, translations, Poppler and ImageMagick integration. Set `JOBS` to change the default of six parallel build jobs.
 
 The launcher uses a separate application ID and preferences directory. To open the editable studies shown above, run the following command.
 
@@ -150,7 +152,7 @@ The launcher uses a separate application ID and preferences directory. To open t
 7. Click the **horizontal mirror** icon above a strip to reverse just that gradient. The button works without selecting a stop first. When the two edges share one strip, reversing it affects both edges. **Copy** then **Paste** duplicates the complete strip, including opacity, into the selected strip on this or another object in the same Inkscape process. The two copies are independent.
 8. Use the Node tool to reshape the path. Expand Power stroke to edit width handles. Use normal Inkscape undo and redo for edits.
 
-**High-quality rendering** is available in the development build. The v0.2.0 download predates this control. Before exporting a PNG from the GUI, enable it in any Power Gradient panel. It applies [adaptive supersampling](docs/adaptive-sampling.md) to the canvas and PNG exports for all open documents in this Inkscape instance. Clear it for faster editing. Inkscape starts with it off each time. Headless command-line exports use high quality automatically. The switch leaves the SVG, undo history and vector conversion settings unchanged.
+Before exporting a PNG from the GUI, enable **High-quality rendering** in the Power Gradient panel. It applies [adaptive supersampling](docs/adaptive-sampling.md) to the canvas and PNG exports for all open documents in this Inkscape instance. Clear it for faster editing. Inkscape starts with it off each time. Headless command-line exports use high quality automatically. The switch leaves the SVG, undo history and vector conversion settings unchanged.
 
 ![Inkscape 1.4.4 with the ribbon selected. The Path Effects dock shows Power stroke and Power Gradient with the third centerline stop selected at 32%.](docs/images/studio/editor.png)
 
@@ -187,22 +189,28 @@ Up to 32 stations share the same normalized arc lengths across all active interi
 
 ### Smooth positions and the unfolded editor
 
-These controls are in the **development build**. The v0.2.0 Fedora download predates them.
-
 In **Parallel gradients**, enable **Centerline** and expand **Strip positions → Position interpolation**. Choose **Linear** for straight travel between stations or **Smooth** to round a turn in the reflection. Linear remains the default for new paths and existing files. **Smooth shading** independently softens the colors. Switch either setting without changing the spine, widths, stations or stops.
 
-Click **Unfolded editor…** in Path Effects to open a resizable window. The horizontal scale runs from the first node to the last by distance along the spine. The top is the left edge looking along the path, the dashed 50% line is the spine, and the bottom is the right edge. Even a pointed tip has full height here. The checkerboard shows transparency. With only two strips, both edges stay fixed and you can edit their colors.
+Click **Unfolded editor…** in Path Effects to open a resizable window that follows the selection in this document. The horizontal scale runs from the first node to the last by distance along the spine. The top is the left edge looking along the path, the dashed 50% line is the spine, and the bottom is the right edge. Even a pointed tip has full height here. The checkerboard shows transparency. With only two strips, both edges stay fixed and you can edit their colors.
 
 - Click a line to select its strip. Cyan marks the active guide. Drag a **diamond** vertically to move one strip, or horizontally to move the shared station. The first movement locks the axis. Along and Across show the position. Use the docked controls for exact numbers.
 - Double-click empty space to insert a station at that distance. **Add station** uses the dock's **Add** rule, filling missing open endpoints first and then splitting the widest interval. Inserting a Smooth station preserves the curve. Moving it recalculates automatic tangents through the edited rows. **Remove station** deletes one shared row.
 - Drag a **circle** horizontally to move a color stop. Double-click a guide to add a stop. Use **Delete stop** or edit the selected color, opacity and offset in Path Effects. Station edits leave stops alone. Shared edges keep using their chosen source.
-- Press **Escape** during a drag to cancel. Release to record one step. Use **Ctrl+Z** and **Ctrl+Y** to undo and redo. Selecting another object closes the window. Open it again for the new selection. The guides and checkerboard never become SVG objects.
+- Press **Escape** during a drag to cancel. Release to record one step. Use **Ctrl+Z** and **Ctrl+Y** to undo and redo. Select another Parallel path to edit it in the same window. The title shows its label or ID. An empty, multiple or incompatible selection pauses editing. Closing the window keeps it closed until you request it again. The guides and checkerboard never become SVG objects.
 
 For a worked example, run `python3 tests/positions.py` after building. Open `build/strips/fin-smooth.svg`, select the fin, then open the unfolded editor. Compare the fourth station at 62% along and 77% across in both modes. Try moving it toward the dark strip at 53%. The center stops at 53.5%. The [verification notes](docs/verification.md#smooth-positions-and-unfolded-editing) explain the clearance guarantee and export tolerances.
 
+### Browse materials
+
+In **Path → Path Effects**, expand **Power Gradient presets & checks** and choose **Materials**. Search by code or name, filter by category, then click a preview or navigate with the arrow keys. The taper and straight stroke show how the same lighting follows different widths. Browsing leaves the drawing unchanged.
+
+Select one or more continuous strokes or PowerStroke paths. **Apply independently** gives each its own editable copy. **Apply linked** creates one new preset shared by this selection, even if a preset with that name already exists. To extend an edited group, choose its preset under **Document** and use **Apply linked** there.
+
+Try a copy of the [editable sheet](examples/Materials.svg) included in the Fedora download. Drag a stop on the Satin taper in the stacked or unfolded editor. Its matching straight stroke changes with it. Select the straight stroke and click **Detach** before editing it alone. The kingfisher above the samples is independent of all 28 pairs. Compare with the [Quality rendering](docs/images/Materials.png).
+
 ### Reuse a treatment
 
-Expand **Power Gradient presets & checks** above the effect list. Select a painted path, enter a unique name and click **Save current treatment**. Saving takes a snapshot. The source remains independent unless you explicitly link it.
+Expand **Power Gradient presets & checks** above the effect list and choose **Document**. Select a painted path, enter a unique name and click **Save current treatment**. Saving takes a snapshot. The source remains independent unless you explicitly link it.
 
 - **Apply independently** copies the treatment to each selected path. Use this for variations.
 - **Apply linked** connects the selected paths to the preset. Changes in the Power Gradient editor affect the preset and all its linked paths, including linked duplicates. The editor displays the name and count. Hover over the count for IDs or click **Select linked paths**. The original curves, widths, transforms, independent fills and object opacities remain local.
@@ -283,6 +291,19 @@ python3 scripts/render-mesh-quality.py --studio
 The suite includes a synthetic tapered stroke and its control and the editable ribbon examples in addition to the original 27 examples on four sheets. It saves and reopens the live SVGs, checks the flattened groups and their references, and compares stock Inkscape and librsvg renders against the live output. It also checks moved stops and reversal on an unevenly divided path. For each sheet, the suite writes `build/*-flat.svg` for portable output and `build/*-mesh.svg` for mesh output. Stock Inkscape renders, saves and reopens the mesh versions. Tests also check independent stop counts, reversed paths, coincident stops, opacity, centerline smoothing, edge sharing and cleanup with the effect disabled.
 
 The two render commands read the editable studies from [Studio.svg](examples/Studio.svg) and write the comparisons under `docs/images/studio/`. The second command uses the ribbon isolated by the first. The individual SVGs and meshes are in `build/studio/`. The editor and effect picker images are screenshots from the running application.
+
+### Regenerate the materials sheet and previews
+
+Start with a working development build. Edit the versioned [catalog](src/materials/catalog.json), retaining existing IDs. Run the following commands from the project root.
+
+```bash
+python3 scripts/materials.py
+./scripts/build.sh
+python3 scripts/materials.py --check
+python3 tests/materials.py
+```
+
+The [generator](scripts/materials.py) uses the native renderer to generate live outlines, export the Quality proof and crop the [palette previews](src/materials/previews.png). Use `--inkscape PATH` for a different patched binary. The build checks the catalog digest on the preview image, compiles the table and embeds the previews for both development and Fedora builds. The check regenerates everything in a temporary directory and compares SVG bytes and PNG pixels. Matching the proof exactly requires the same font and rendering environment, including Inter and Noto Serif. The drawing keeps its labels as text.
 
 See the [manual checks](docs/verification.md) for the panel, clipboard, undo and large-document workflow.
 

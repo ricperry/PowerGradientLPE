@@ -46,6 +46,14 @@ cat >"$testdir/inkscape" <<'SH'
 exec "$HOME/.local/lib/inkscape-power-gradient/power-gradient" run "$@"
 SH
 chmod +x "$testdir/inkscape"
+python3 tests/glint.py --inkscape "$testdir/inkscape"
+cmp examples/Materials.svg "$testdir/$name/Materials.svg"
+"$app" run "$testdir/$name/Materials.svg" \
+    --actions='select-by-id:f01-taper,f01-bar;power-gradient-studio:material-linked m03;power-gradient-studio:find' \
+    -o "$testdir/materials.svg" >"$testdir/materials.log"
+grep 'Applied linked preset · 2' "$testdir/materials.log"
+grep 'No Power Gradient fallbacks' "$testdir/materials.log"
+test "$(grep -c 'preset_name="M03 Polished gold"' "$testdir/materials.svg")" = 2
 PYTHONPATH=tests python3 - "$testdir" <<'PY'
 import sys
 from pathlib import Path

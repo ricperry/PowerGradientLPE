@@ -179,6 +179,7 @@ struct PowerGradientGeometry {
 
 std::shared_ptr<PowerGradientGeometry> LPEPowerGradient::beginEditing()
 {
+    if (auto cache = geometry.lock()) return cache;
     auto cache = std::make_shared<PowerGradientGeometry>();
     geometry = cache;
     return cache;
@@ -252,9 +253,26 @@ Strip sections(Line const &spine, bool closed, Outline const &outline, double ra
                 // Recover only a declared zero-width endpoint with a nearby vertex.
                 if (closed || (u != 0 && u != 1) || !tapered[u == 1]) return {};
                 auto const &boundary = outline.front();
-                if (std::none_of(boundary.begin(), boundary.end(), [&](Point q) {
-                    return Geom::L2(q - p) <= length * 1e-5;
-                })) return {};
+                auto near = [&](Point q) { return Geom::L2(q-p) <= length*1e-5; };
+                if (std::none_of(boundary.begin(), boundary.end(), near)) {
+                    // Relative d serialization can lose a small displacement
+                    // on an earlier cubic, translating the remaining outline.
+                    // Extend the radius by one tolerance only at a unique
+                    // apex. Ignore the repeated vertex closing the contour.
+                    auto end = boundary.end()-1;
+                    auto nearby = [&](Point q) { return Geom::L2(q-p) <= length*2e-5; };
+                    auto tip = std::find_if(boundary.begin(), end, nearby);
+                    if (tip == end || std::find_if(tip+1, end, nearby) != end) return {};
+                    auto a = (tip == boundary.begin() ? *(end-1) : *(tip-1)) - *tip;
+                    auto b = *(tip+1) - *tip;
+                    if (Geom::dot(a, delta) <= 0 || Geom::dot(b, delta) <= 0 ||
+                        Geom::dot(a, n) * Geom::dot(b, n) >= 0) return {};
+                    // Verify both sides from the displaced tip. Never accept
+                    // competing crossings or bypass the hit budget.
+                    bool ambiguous = false;
+                    auto [l, r] = widths(outline, *tip + delta*(length*1e-7), n, previous, &ambiguous);
+                    if (ambiguous || l <= 0 || r <= 0 || !std::isfinite(l+r)) return {};
+                }
                 left = right = 0;
                 recovered = true;
             }

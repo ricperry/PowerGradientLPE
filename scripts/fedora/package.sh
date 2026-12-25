@@ -55,7 +55,7 @@ if readelf -d "$out/lib/$lib" | grep -E 'RPATH|RUNPATH'; then
     echo "Unexpected runtime library search path" >&2
     exit 1
 fi
-cp scripts/fedora/{power-gradient,README.md} "$out/"
+cp scripts/fedora/{power-gradient,README.md} examples/Materials.svg "$out/"
 (
     cd "$out"
     sha256sum power-gradient "lib/$lib" /usr/bin/inkscape "/usr/lib64/inkscape/$lib" >SHA256SUMS

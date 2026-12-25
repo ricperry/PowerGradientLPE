@@ -4,7 +4,15 @@
 #include <algorithm>
 #include <array>
 #include <glibmm/i18n.h>
+#include <atkmm/object.h>
 #include <gtkmm/box.h>
+#include <gtkmm/image.h>
+#include <gtkmm/listbox.h>
+#include <gtkmm/cssprovider.h>
+#include <gtkmm/stack.h>
+#include <gtkmm/stackswitcher.h>
+#include <gtkmm/scrolledwindow.h>
+#include <gtkmm/searchentry.h>
 #include <gtkmm/button.h>
 #include <gtkmm/checkbutton.h>
 #include <gtkmm/comboboxtext.h>
@@ -185,11 +193,81 @@ void assignPaint(SPPath *path, SPGradient *vector)
     GC::release(node);
 }
 
+constexpr char const *settings[] = {"mapping", "reverse", "smooth_shading", "use_center", "edge_source",
+                                    "strip_positions", "position_interpolation", "position_splits"};
+
 void copySettings(XML::Node *from, XML::Node *to)
 {
-    for (auto key : {"mapping", "reverse", "smooth_shading", "use_center", "edge_source", "strip_positions", "position_interpolation", "position_splits"}) {
+    for (auto key : settings) {
         to->setAttribute(key, from->attribute(key));
     }
+}
+
+// The build converts the versioned catalog to immutable strings. No SVG
+// objects are created until a particular material is applied.
+struct Material {
+    char const *id, *category, *name, *description;
+    std::vector<std::pair<char const *, char const *>> settings;
+    struct Stop { char const *offset, *color, *alpha; };
+    struct Ramp { char const *key; std::vector<Stop> stops; };
+    std::vector<Ramp> vectors;
+};
+#include "live_effects/powergradient-materials.inc"
+
+bool acceptsMaterial(SPPath *path)
+{
+    auto pg = treatment(path);
+    auto stack = path->getPathEffects();
+    if (pg && (!pg->isVisible() || stack.empty() || stack.back() != pg)) return false;
+    bool expanded = false;
+    for (auto effect : stack) {
+        if (!effect->isVisible()) continue;
+        if (effect == pg) break;
+        if (expanded) return false;
+        expanded = effect->effectType() == POWERSTROKE;
+    }
+    if (!expanded && (path->style->vector_effect.stroke || !(path->style->stroke_width.computed > 0))) return false;
+    auto curve = expanded ? path->curveBeforeLPE() : path->curve();
+    return curve && curve->get_pathvector().size() == 1 && !curve->get_pathvector().front().empty();
+}
+
+void instantiate(SPDocument *doc, Material const &material, XML::Node *effect, SPPath *independent)
+{
+    // Reset omitted settings and hidden strips when changing material.
+    for (auto key : settings) effect->removeAttribute(key);
+    for (auto const &[key, value] : material.settings) effect->setAttribute(key, value);
+    for (auto key : ramps) effect->removeAttribute(key);
+    effect->removeAttribute(link_key);
+    for (auto const &ramp : material.vectors) {
+        auto node = doc->getReprDoc()->createElement("svg:linearGradient");
+        node->setAttribute("id", doc->generate_unique_id("powerRamp"));
+        node->setAttribute("powergradient-owned", independent ? "private" : "linked");
+        for (auto const &s : ramp.stops) {
+            auto stop = doc->getReprDoc()->createElement("svg:stop");
+            stop->setAttribute("offset", s.offset);
+            stop->setAttribute("style", std::string("stop-color:")+s.color+";stop-opacity:"+s.alpha);
+            node->appendChild(stop);
+            GC::release(stop);
+        }
+        doc->getDefs()->getRepr()->appendChild(node);
+        auto gradient = cast<SPLinearGradient>(doc->getObjectByRepr(node));
+        if (independent && !g_strcmp0(ramp.key, ramps[0])) assignPaint(independent, gradient);
+        else effect->setAttribute(ramp.key, std::string("#")+gradient->getId());
+        GC::release(node);
+    }
+}
+
+PG *newPreset(SPDocument *doc, Material const &material)
+{
+    auto node = doc->getReprDoc()->createElement("inkscape:path-effect");
+    node->setAttribute("effect", "powergradient");
+    node->setAttribute("id", doc->generate_unique_id("powerPreset"));
+    node->setAttribute("preset_name", material.name);
+    instantiate(doc, material, node, nullptr);
+    doc->getDefs()->getRepr()->appendChild(node);
+    auto preset = cast<LivePathEffectObject>(doc->getObjectByRepr(node));
+    GC::release(node);
+    return dynamic_cast<PG *>(preset->get_lpe());
 }
 } // namespace
 
@@ -255,8 +333,14 @@ std::string LPEPowerGradient::command(Selection *selection, std::string const &c
     auto split = cmd.find(' ');
     auto action = cmd.substr(0, split);
     auto name = split == std::string::npos ? "" : cmd.substr(split+1);
-    PG *source = master(doc, name.c_str());
-    if (!source) {
+    Material const *material = nullptr;
+    bool builtin = action == "material-linked" || action == "material-independent";
+    if (builtin) {
+        for (auto const &m : materials) if (name == m.id) material = &m;
+        if (!material) return _("Unknown material.");
+    }
+    PG *source = builtin ? nullptr : master(doc, name.c_str());
+    if (!builtin && !source) {
         for (auto pg : library(doc)) {
             if (pg->preset_name.get_value().raw() != name) continue;
             if (source) return _("More than one preset has this name. Choose its document ID.");
@@ -293,19 +377,29 @@ std::string LPEPowerGradient::command(Selection *selection, std::string const &c
         treatment(targets.front())->setting("strip_positions", name);
         return undo(_("Moved Power Gradient strips"));
     }
-    bool linked = action == "linked", detach = action == "detach";
-    if (!detach && ((!linked && action != "independent") || !source || !source->primary_ref.get()))
+    bool linked = action == "linked" || action == "material-linked", detach = action == "detach";
+    if (!builtin && !detach && ((!linked && action != "independent") || !source || !source->primary_ref.get()))
         return _("Choose a saved preset.");
     size_t count = 0;
+    size_t total = selection->size();
     for (auto path : targets) {
+        if (builtin && !acceptsMaterial(path)) continue;
         auto pg = treatment(path);
         if (detach && (!pg || pg->preset.get_value().empty())) continue;
         if (!pg) Effect::createAndApply(POWERGRADIENT, doc, path);
         path->forkPathEffectsIfNecessary(1, false, true);
         pg = treatment(path);
         if (!pg) continue;
-        auto from = detach ? pg : source;
         auto repr = pg->getRepr();
+        if (material && !linked) {
+            instantiate(doc, *material, repr, path);
+            path->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
+            ++count;
+            continue;
+        }
+        // One fresh master per linked application, even on a name collision.
+        if (material && !source) source = newPreset(doc, *material);
+        auto from = detach ? pg : source;
         SPGradient *vectors[] = {detach ? primary(path) : from->primary_ref.get(), from->center.get(),
                                  from->right.get(), from->inner_left.get(), from->inner_right.get()};
         if (!vectors[0] || !vectors[0]->getVector()) continue;
@@ -320,27 +414,178 @@ std::string LPEPowerGradient::command(Selection *selection, std::string const &c
         path->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
         ++count;
     }
-    if (!count) return _("No eligible paths.");
+    if (!count) return _("No eligible paths. Select continuous strokes or PowerStroke paths.");
+    auto skipped = total > count ? _(" · Skipped ") + std::to_string(total-count) : std::string{};
     return undo(detach ? _("Detached Power Gradient") : linked ? _("Applied linked preset") :
-                _("Applied independent preset")) + " · " + std::to_string(count);
+                _("Applied independent preset")) + " · " + std::to_string(count) + skipped;
 }
 
-Gtk::Widget *LPEPowerGradient::studio()
+namespace {
+class MaterialBrowser final : public Gtk::Box {
+    Gtk::SearchEntry query;
+    Gtk::ComboBoxText category;
+    Gtk::ScrolledWindow scroll;
+    Gtk::ListBox list;
+    Gtk::Label selected;
+    std::vector<Gtk::ListBoxRow *> rows;
+    std::vector<Gtk::Label *> marks;
+
+    bool navigate(GdkEventKey *event) {
+        if (event->keyval != GDK_KEY_Up && event->keyval != GDK_KEY_Down) return false;
+        int step = event->keyval == GDK_KEY_Up ? -1 : 1;
+        auto current = list.get_selected_row();
+        int i = current ? current->get_index() : -1;
+        while ((i += step) >= 0 && i < int(rows.size())) {
+            if (!rows[i]->get_visible()) continue;
+            list.select_row(*rows[i]);
+            rows[i]->grab_focus();
+            auto rect = rows[i]->get_allocation();
+            scroll.get_vadjustment()->clamp_page(rect.get_y(), rect.get_y()+rect.get_height());
+            break;
+        }
+        return true;
+    }
+
+    void filter() {
+        auto group = category.get_active_text();
+        auto needle = query.get_text().casefold();
+        Gtk::ListBoxRow *first = nullptr;
+        for (size_t i = 0; i < rows.size(); ++i) {
+            auto const &m = materials[i];
+            bool match = (category.get_active_row_number() == 0 || group == m.category) &&
+                         Glib::ustring(m.name).casefold().find(needle) != Glib::ustring::npos;
+            rows[i]->set_visible(match);
+            if (match && !first) first = rows[i];
+        }
+        if (first) list.select_row(*first);
+        else list.unselect_all();
+        scroll.get_vadjustment()->set_value(0);
+        showSelection();
+    }
+
+    void showSelection() {
+        auto row = list.get_selected_row();
+        for (size_t i = 0; i < marks.size(); ++i) marks[i]->set_text(rows[i] == row ? "✓" : "");
+        if (row) {
+            auto const &m = materials[row->get_index()];
+            selected.set_text(m.name);
+            selected.set_tooltip_text(m.description);
+        } else {
+            selected.set_text(_("No matches. Try another name or category."));
+            selected.set_tooltip_text("");
+        }
+    }
+
+    static auto const &thumbnails() {
+        static auto const images = [] {
+            auto atlas = Gdk::Pixbuf::create_from_resource("/org/inkscape/powergradient/previews.png");
+            std::vector<Glib::RefPtr<Gdk::Pixbuf>> result;
+            for (unsigned i = 0; i < std::size(materials); ++i) {
+                auto tile = Gdk::Pixbuf::create_subpixbuf(atlas, (i%4)*370, (i/4)*202, 370, 202);
+                result.push_back(tile->scale_simple(128, 70, Gdk::INTERP_BILINEAR));
+            }
+            return result;
+        }();
+        return images;
+    }
+
+public:
+    MaterialBrowser() : Gtk::Box(Gtk::ORIENTATION_VERTICAL, 4) {
+        query.set_placeholder_text(_("Search by name or code"));
+        query.get_accessible()->set_name(_("Search materials"));
+        category.get_accessible()->set_name(_("Material category"));
+        category.append(_("All categories"));
+        category.set_active(0);
+        pack_start(query, Gtk::PACK_SHRINK);
+        pack_start(category, Gtk::PACK_SHRINK);
+        scroll.set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+        scroll.set_min_content_height(248);
+        scroll.set_shadow_type(Gtk::SHADOW_IN);
+        list.get_accessible()->set_name(_("Materials"));
+        list.set_selection_mode(Gtk::SELECTION_SINGLE);
+        scroll.add(list);
+        pack_start(scroll, Gtk::PACK_SHRINK);
+        selected.set_line_wrap(true);
+        selected.set_max_width_chars(30);
+        pack_start(selected, Gtk::PACK_SHRINK);
+        // The dock theme can override the row background independently
+        // of the selected foreground. Keep the name and check legible.
+        auto style = Gtk::CssProvider::create();
+        style->load_from_data("row:selected { background: #146270; color: white; }"
+                              "row:selected label { color: white; }");
+        std::set<std::string> groups;
+        for (auto const &m : materials) {
+            if (groups.insert(m.category).second) category.append(m.category);
+            auto row = Gtk::make_managed<Gtk::ListBoxRow>();
+            auto content = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 8);
+            content->set_border_width(2);
+            content->pack_start(*Gtk::make_managed<Gtk::Image>(thumbnails()[rows.size()]), Gtk::PACK_SHRINK);
+            auto label = Gtk::make_managed<Gtk::Label>(m.name);
+            auto mark = Gtk::make_managed<Gtk::Label>();
+            mark->set_width_chars(2);
+            marks.push_back(mark);
+            for (Gtk::Widget *w : std::initializer_list<Gtk::Widget *>{row, label, mark})
+                w->get_style_context()->add_provider(style, GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+            label->set_line_wrap(true);
+            label->set_max_width_chars(14);
+            label->set_xalign(0);
+            content->pack_start(*label);
+            content->pack_end(*mark, Gtk::PACK_SHRINK);
+            row->set_can_focus(true);
+            row->signal_key_press_event().connect(sigc::mem_fun(*this, &MaterialBrowser::navigate), false);
+            row->add(*content);
+            row->set_tooltip_text(m.description);
+            row->get_accessible()->set_name(m.name);
+            row->get_accessible()->set_description(m.description);
+            row->show_all();
+            row->set_no_show_all(true);
+            list.add(*row);
+            rows.push_back(row);
+        }
+        query.signal_key_press_event().connect(sigc::mem_fun(*this, &MaterialBrowser::navigate), false);
+        list.signal_row_selected().connect([this](Gtk::ListBoxRow *) { showSelection(); });
+        query.signal_changed().connect(sigc::mem_fun(*this, &MaterialBrowser::filter));
+        category.signal_changed().connect(sigc::mem_fun(*this, &MaterialBrowser::filter));
+        filter();
+    }
+
+    char const *id() {
+        auto row = list.get_selected_row();
+        return row && row->get_visible() ? materials[row->get_index()].id : nullptr;
+    }
+};
+} // namespace
+
+Gtk::Widget *LPEPowerGradient::studio(std::function<SPDesktop *()> owner)
 {
     auto panel = Gtk::make_managed<Gtk::Expander>(_("Power Gradient presets & checks"));
-    auto box = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 3);
+    auto box = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 4);
     panel->add(*box);
+    auto tabs = Gtk::make_managed<Gtk::Stack>();
+    auto switcher = Gtk::make_managed<Gtk::StackSwitcher>();
+    tabs->set_homogeneous(false);
+    switcher->set_stack(*tabs);
+    switcher->set_homogeneous(true);
+    box->pack_start(*switcher, Gtk::PACK_SHRINK);
+    auto browser = Gtk::make_managed<MaterialBrowser>();
+    auto local = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 4);
+    browser->set_border_width(5);
+    local->set_border_width(5);
+    tabs->add(*browser, "materials", _("Materials"));
+    tabs->add(*local, "document", _("Document"));
+    box->pack_start(*tabs, Gtk::PACK_SHRINK);
     auto name = Gtk::make_managed<Gtk::Entry>();
     name->set_placeholder_text(_("New preset name"));
     auto choices = Gtk::make_managed<Gtk::ComboBoxText>();
+    choices->get_accessible()->set_name(_("Document presets"));
     choices->set_popup_fixed_width(false);
-    choices->set_tooltip_text(_("Reopen this section to refresh the document list after undo or paste."));
     auto status = Gtk::make_managed<Gtk::Label>();
     status->set_line_wrap(true);
     status->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
     status->set_max_width_chars(32);
     auto reload = [=] {
-        auto desktop = SP_ACTIVE_DESKTOP;
+        auto desktop = owner();
+        auto previous = choices->get_active_id();
         choices->remove_all();
         if (!desktop) return;
         for (auto pg : library(desktop->doc())) {
@@ -349,34 +594,60 @@ Gtk::Widget *LPEPowerGradient::studio()
             if (label.size() > 16) label = label.substr(0, 15) + "…";
             choices->append(id, label + " · " + id);
         }
-        choices->set_active(0);
+        if (previous.empty() || !choices->set_active_id(previous)) choices->set_active(0);
+        bool any = choices->get_active_row_number() >= 0;
+        if (!any) {
+            choices->append(_("No saved presets"));
+            choices->set_active(0);
+        }
+        choices->set_sensitive(any);
     };
     panel->property_expanded().signal_changed().connect(reload);
-    auto button = [=](char const *label, std::string action) {
+    auto hint = Gtk::make_managed<Gtk::Label>();
+    hint->set_line_wrap(true);
+    hint->set_max_width_chars(32);
+    auto explain = [=] {
+        reload();
+        status->set_text("");
+        hint->set_text(tabs->get_visible_child() == local ? _("Selected paths · Link to this preset")
+                             : _("Selected paths · Link as a new preset"));
+    };
+    tabs->property_visible_child().signal_changed().connect(explain);
+    box->pack_start(*hint, Gtk::PACK_SHRINK);
+    auto button = [=](Gtk::Box *container, char const *label, std::string action) {
         auto b = Gtk::make_managed<Gtk::Button>(label);
-        box->pack_start(*b, Gtk::PACK_SHRINK);
+        container->pack_start(*b, Gtk::PACK_SHRINK);
         b->signal_clicked().connect([=] {
-            auto desktop = SP_ACTIVE_DESKTOP;
+            auto desktop = owner();
             if (!desktop) return;
-            auto value = action == "save" ? name->get_text() : choices->get_active_id();
-            auto cmd = action == "find" || action == "members" || action == "detach" ? action : action + " " + value.raw();
+            auto cmd = action;
+            if (action == "save") cmd += " " + name->get_text().raw();
+            if (action == "independent" || action == "linked") {
+                if (tabs->get_visible_child() == browser) {
+                    auto id = browser->id();
+                    if (!id) return status->set_text(_("Select a material first."));
+                    cmd = "material-" + action + " " + id;
+                } else cmd += " " + choices->get_active_id().raw();
+            }
             status->set_text(command(desktop->getSelection(), cmd));
-            if (action == "save") reload();
+            if (action == "save" || action == "linked") reload();
         });
     };
-    box->pack_start(*name, Gtk::PACK_SHRINK);
-    button(_("Save current treatment"), "save");
-    box->pack_start(*choices, Gtk::PACK_SHRINK);
-    button(_("Apply independently"), "independent");
-    button(_("Apply linked"), "linked");
-    button(_("Select linked paths"), "members");
-    button(_("Detach"), "detach");
-    button(_("Find & select fallbacks"), "find");
+    local->pack_start(*name, Gtk::PACK_SHRINK);
+    button(local, _("Save current treatment"), "save");
+    local->pack_start(*choices, Gtk::PACK_SHRINK);
+    button(box, _("Apply independently"), "independent");
+    button(box, _("Apply linked"), "linked");
+    auto links = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 4);
+    box->pack_start(*links, Gtk::PACK_SHRINK);
+    button(links, _("Select linked paths"), "members");
+    button(links, _("Detach"), "detach");
+    button(box, _("Find & select fallbacks"), "find");
     box->pack_start(*status, Gtk::PACK_SHRINK);
     panel->show_all();
+    explain();
     return panel;
 }
-
 
 void LPEPowerGradient::initialize(SPPath *path)
 {
@@ -429,6 +700,7 @@ SPGradient *LPEPowerGradient::laneVector(SPPath *path, unsigned lane, bool edit)
 class PowerGradientEditor final : public Gtk::Box {
     using Strip = UI::Widget::GradientWithStops;
     using PG = LPEPowerGradient;
+    SPDesktop *desktop;
     SPPath *path;
     Gtk::ComboBoxText mapping, edges;
     Gtk::Box edge_row{Gtk::ORIENTATION_HORIZONTAL, 5};
@@ -452,7 +724,10 @@ class PowerGradientEditor final : public Gtk::Box {
     Gtk::SpinButton along, across;
     Gtk::Button insert{_("Add")}, erase_key{_("Remove")}, reset{_("Center")};
     class Unfolded;
-    std::unique_ptr<Unfolded> unfolded;
+    // Only the window's own binding has a back pointer. Docks can come
+    // and go independently, even with both entry points visible.
+    Unfolded *unfolded = nullptr;
+    auto_connection teardown;
     Gtk::Button open{_("Unfolded editor…")};
     void openUnfolded();
     void refreshUnfolded();
@@ -473,7 +748,6 @@ class PowerGradientEditor final : public Gtk::Box {
         bool rebuild = shape != handle_layout;
         handle_layout = shape;
         last_positions = value;
-        auto desktop = SP_ACTIVE_DESKTOP;
         auto tool = desktop ? dynamic_cast<UI::Tools::NodeTool *>(desktop->getTool()) : nullptr;
         if (!tool || path->getCurrentLPE() != pg) return;
         auto it = tool->_shape_editors.find(path);
@@ -524,14 +798,13 @@ class PowerGradientEditor final : public Gtk::Box {
         activate(lane);
         index = stop;
         sync();
-        auto desktop = SP_ACTIVE_DESKTOP;
         if (notify && desktop && desktop->getSelection()->singleItem() == path) {
             desktop->emit_gradient_stop_selected(this, sp_get_nth_stop(vector(lane), index));
         }
     }
 
     void followSelection(SPDesktop *desktop, SPStop *stop) {
-        if (updating || !path || !is_visible() || desktop->getSelection()->singleItem() != path) return;
+        if (updating || !path || (!unfolded && !is_visible()) || desktop->getSelection()->singleItem() != path) return;
         auto pg = effect();
         if (!pg) return;
         if (!stop) {
@@ -636,7 +909,7 @@ class PowerGradientEditor final : public Gtk::Box {
         auto marks = pg->subdivisions();
         auto it = std::lower_bound(keys.begin(), keys.end(), u, [](auto k, double x){ return k[0] < x; });
         if (active == 0 || active == 2) choose(1,0);
-        key = it-keys.begin();
+        pg->selected_station = key = it-keys.begin();
         keys.insert(it, curve.at(u));
         if (curve.smooth) marks.insert(u);
         privateEffect();
@@ -703,7 +976,9 @@ class PowerGradientEditor final : public Gtk::Box {
         }
         station.signal_changed().connect([this] {
             if (updating || station.get_active_row_number() < 0) return;
-            key = station.get_active_row_number();
+            if (!effect()) return;
+            effect()->selected_station = key = station.get_active_row_number();
+            choose(active, index);
             DocumentUndo::resetKey(path->document);
             sync();
         });
@@ -775,10 +1050,7 @@ class PowerGradientEditor final : public Gtk::Box {
         refreshHandles(pg, three);
         layout.set_visible(three);
         open.set_visible(parallel);
-        if (pg->selected_station >= 0) {
-            key = pg->selected_station;
-            pg->selected_station = -1;
-        }
+        if (pg->selected_station >= 0) key = pg->selected_station;
         activate(pg->canvasLane());
         if (three) syncLayout(pg);
         overlay.set_active(pg->overlay);
@@ -812,6 +1084,10 @@ class PowerGradientEditor final : public Gtk::Box {
                 if (g) unbind[i] = g->connectRelease([this, i](SPObject *) { bound[i] = nullptr; });
             }
             if (g && active == i && g->getStopCount()) index = std::min(index, unsigned(g->getStopCount()-1));
+            auto pending = pg->preview.lock();
+            if (pending && pending->owner == path && pending->lane == i)
+                strips[i].preview_offset(pending->stop, pending->offset);
+            else strips[i].clear_preview();
             strips[i].set_focused_stop(active == i ? int(index) : -1);
         }
         if (auto g = vector(active); g && g->getStopCount()) {
@@ -819,7 +1095,7 @@ class PowerGradientEditor final : public Gtk::Box {
             auto title = active == 1 ? center.get_label() : labels[active].get_text();
             selected.set_markup(Glib::ustring::compose(_("<b>%1</b> · Stop %2 of %3"),
                 Glib::Markup::escape_text(title), index+1, g->getStopCount()));
-            offset.set_value(100. * stop->offset);
+            offset.set_value(100. * pg->displayOffset(path, active, index, stop->offset));
             opacity.set_value(100. * stop->getOpacity());
             auto color = stop->get_rgba32();
             if (swatch.get_current_color() != color) swatch.setRgba32(color);
@@ -899,13 +1175,13 @@ class PowerGradientEditor final : public Gtk::Box {
     }
 
     void pick() {
-        auto desktop = SP_ACTIVE_DESKTOP;
         if (!desktop || !path || desktop->doc() != path->document) return;
         picking.disconnect();
         UI::Tools::sp_toggle_dropper(desktop);
         if (auto tool = dynamic_cast<UI::Tools::DropperTool *>(desktop->getTool())) {
             picking = tool->onetimepick_signal.connect([this](ColorRGBA *c) {
                 picking.disconnect();
+                if (!desktop || desktop->getSelection()->singleItem() != path) return;
                 if (auto g = vector(active)) {
                     if (auto stop = sp_get_nth_stop(g, index)) color(SPColor(c->getIntValue()), stop->getOpacity());
                 }
@@ -913,14 +1189,14 @@ class PowerGradientEditor final : public Gtk::Box {
         }
     }
 
-    Gtk::Box &row(Gtk::Box &parent) {
+    static Gtk::Box &row(Gtk::Box &parent) {
         auto box = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 5);
         parent.pack_start(*box, Gtk::PACK_SHRINK);
         return *box;
     }
 
 public:
-    explicit PowerGradientEditor(SPPath *item) : Gtk::Box(Gtk::ORIENTATION_VERTICAL, 5), path(item) {
+    PowerGradientEditor(SPPath *item, SPDesktop *owner) : Gtk::Box(Gtk::ORIENTATION_VERTICAL, 5), desktop(owner), path(item) {
         activate(effect()->canvasLane());
         geometry = effect()->beginEditing();
         effect()->diagnostic(path);
@@ -1110,8 +1386,15 @@ public:
             paste.set_sensitive(!clipboard.empty());
         });
         paste.signal_clicked().connect(sigc::mem_fun(*this, &PowerGradientEditor::pasteGradient));
-        if (auto desktop = SP_ACTIVE_DESKTOP) {
-            selection_changed = desktop->connect_gradient_stop_selected([this, desktop](void *sender, SPStop *stop) {
+        if (desktop) {
+            teardown = desktop->connectDestroy([this](SPDesktop *) {
+                desktop = nullptr;
+                path = nullptr;
+                idle.disconnect();
+                picking.disconnect();
+                set_sensitive(false);
+            });
+            selection_changed = desktop->connect_gradient_stop_selected([this](void *sender, SPStop *stop) {
                 if (sender != this) followSelection(desktop, stop);
             });
         }
@@ -1125,11 +1408,13 @@ public:
     }
 };
 
-// Transient view of the current panel. All committed edits go through the
-// panel's normal selection, copy-on-write, preset and undo operations.
+// Each desktop owns one transient window. A private, replaceable binding
+// reuses the same edit, preview and undo callbacks even with both docks closed.
 class PowerGradientEditor::Unfolded final : public Gtk::Window {
-    PowerGradientEditor &panel;
-    auto_connection selection;
+    SPDesktop *desktop;
+    std::unique_ptr<PowerGradientEditor> panel;
+    PG *bound_effect = nullptr; // identity only, cleared on release
+    auto_connection selection, modified, replacement, teardown, pending, released, undo;
     Gtk::DrawingArea view;
     Gtk::ComboBoxText method;
     Gtk::Label values;
@@ -1147,6 +1432,53 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
     double start_x = 0, start_y = 0, start_offset = 0;
     int axis = 0;
     static constexpr double x0 = 56, y0 = 43;
+    PG *target() const {
+        if (!panel || !panel->path || !bound_effect ||
+            desktop->getSelection()->singleItem() != panel->path ||
+            desktop->doc() != panel->path->document) return nullptr;
+        auto pg = panel->effect();
+        if (pg != bound_effect || !pg->isVisible() || pg->mapping != PG::PARALLEL) return nullptr;
+        auto primary = panel->vector(0);
+        return primary && primary->getStopCount() >= 2 ? pg : nullptr;
+    }
+
+    void disabled() {
+        handles.clear();
+        set_title(_("Power Gradient — Unfolded editor"));
+        values.set_text(_("Select one path with visible Parallel gradients."));
+        for (auto widget : std::initializer_list<Gtk::Widget *>{&method, &add_key, &remove_key, &delete_stop, &view})
+            widget->set_sensitive(false);
+        view.queue_draw();
+    }
+
+    void invalidate() {
+        // Synchronous invalidation precedes both dock rebuilds. Destruction
+        // waits for idle so a signal can safely release its own object.
+        bound_effect = nullptr;
+        finish(false);
+        handles.clear();
+        if (pending) return;
+        pending = Glib::signal_idle().connect([this] {
+            pending.disconnect();
+            rebind();
+            return false;
+        });
+    }
+
+    void rebind() {
+        released.disconnect();
+        panel.reset();
+        if (!get_visible()) return;
+        auto path = dynamic_cast<SPPath *>(desktop->getSelection()->singleItem());
+        auto pg = path && path->document == desktop->doc() ? treatment(path) : nullptr;
+        if (!pg || !pg->isVisible() || pg->mapping != PG::PARALLEL) return disabled();
+        bound_effect = pg;
+        released = pg->getLPEObj()->connectRelease([this](SPObject *) { invalidate(); });
+        panel = std::make_unique<PowerGradientEditor>(path, desktop);
+        panel->unfolded = this;
+        panel->sync();
+    }
+
     double width() const { return view.get_allocated_width()-x0-26; }
     double height() const { return view.get_allocated_height()-y0-34; }
     static bool interiorSide(unsigned side) { return side != 0 && side != 2; }
@@ -1154,22 +1486,22 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
         constexpr int positions[] = {0,2,4,1,3};
         return positions[side];
     }
-    double along(double u) const { return panel.effect()->reverse ? 1-u : u; }
+    double along(double u) const { return panel->effect()->reverse ? 1-u : u; }
     StripCurve curve() const {
-        auto pg = panel.effect();
-        if (preview && !preview->keys.empty()) return StripCurve(preview->keys, pg->smoothPositions(), panel.closed());
-        return pg->positionCurve(panel.closed());
+        auto pg = target();
+        if (preview && !preview->keys.empty()) return StripCurve(preview->keys, pg->smoothPositions(), panel->closed());
+        return pg->positionCurve(panel->closed());
     }
     static double across(StripCurve const &c, unsigned side, double u) {
         if (side == 0 || side == 2) return side/2.;
         return c.at(u)[column(side)];
     }
     double offsetOf(unsigned lane, unsigned i, SPStop *stop) const {
-        return panel.effect()->displayOffset(panel.path, lane, i, stop->offset);
+        return panel->effect()->displayOffset(panel->path, lane, i, stop->offset);
     }
 
     bool draw(Cairo::RefPtr<Cairo::Context> const &ctx) {
-        auto pg = panel.effect();
+        auto pg = target();
         auto w = width(), h = height();
         handles.clear();
         if (!pg || w <= 0 || h <= 0) return true;
@@ -1192,7 +1524,7 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
             cairo_rectangle(cr,i,j,10,10);
             cairo_fill(cr);
         }
-        bool painted = PG::drawUnfolded(panel.path,cr,w,h);
+        bool painted = PG::drawUnfolded(panel->path,cr,w,h);
         cairo_restore(cr);
         if (!painted) {
             ink(0);
@@ -1227,7 +1559,7 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
             line(0,y+1,w,y+1);
         }
         cairo_set_dash(cr,nullptr,0,0);
-        auto keys = panel.visibleKeys();
+        auto keys = panel->visibleKeys();
         auto c = curve();
         auto selected = pg->canvasSide();
         std::set<double> samples;
@@ -1237,7 +1569,7 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
         c.probes(samples,pg->reverse);
         auto guide = [&](unsigned side) {
             auto lane = pg->sourceLane(side);
-            auto g = panel.vector(lane);
+            auto g = panel->vector(lane);
             if (!g || (interiorSide(side) && !pg->use_center)) return;
             bool current = side == selected;
             cairo_new_path(cr);
@@ -1251,7 +1583,7 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
             cairo_stroke(cr);
             if (interiorSide(side)) for (unsigned i=0; i<keys.size(); ++i) {
                 auto u = keys[i][0];
-                if (u == 1 && panel.closed() && keys.front()[0] == 0) continue;
+                if (u == 1 && panel->closed() && keys.front()[0] == 0) continue;
                 handles.push_back({Kind::Station,side,i,w*along(u),h*across(c,side,u)});
             }
             unsigned i=0;
@@ -1278,7 +1610,7 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
         guide(selected);
         for (auto a : handles) {
             bool current = a.side == selected;
-            bool focus = current && a.number == (a.kind == Kind::Station ? panel.key : panel.index);
+            bool focus = current && a.number == (a.kind == Kind::Station ? panel->key : panel->index);
             double r = focus ? 7 : current ? 6 : 5;
             if (a.kind == Kind::Station) {
                 cairo_move_to(cr,a.x-r,a.y);
@@ -1305,7 +1637,7 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
     Handle hit(double x, double y) const {
         Handle result;
         double best = 10;
-        auto pg = panel.effect();
+        auto pg = target();
         for (auto const &a : handles) {
             auto d = std::hypot(x-a.x,y-a.y);
             if (d <= best) { result = a; best = d; }
@@ -1313,7 +1645,7 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
         if (result.kind != Kind::None || x < 0 || x > width()) return result;
         auto c = curve();
         for (unsigned side : {0u,3u,1u,4u,2u}) {
-            if ((interiorSide(side) && !pg->use_center) || !panel.vector(pg->sourceLane(side))) continue;
+            if ((interiorSide(side) && !pg->use_center) || !panel->vector(pg->sourceLane(side))) continue;
             auto d = std::abs(y-height()*across(c,side,along(x/width())));
             if (d < best) { result = {Kind::Guide,side}; best = d; }
         }
@@ -1321,7 +1653,7 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
     }
 
     bool press(GdkEventButton *e) {
-        auto pg = panel.effect();
+        auto pg = target();
         if (e->button != 1 || !pg) return false;
         view.grab_focus();
         start_x = e->x-x0;
@@ -1330,9 +1662,9 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
         if (e->type == GDK_2BUTTON_PRESS) {
             finish(false);
             double u = along(std::clamp(start_x/width(),0.,1.));
-            if (a.kind == Kind::Guide) panel.add(pg->sourceLane(a.side),u);
+            if (a.kind == Kind::Guide) panel->add(pg->sourceLane(a.side),u);
             else if (a.kind == Kind::None && pg->use_center && start_y >= 0 && start_y <= height()
-                     && start_x >= 0 && start_x <= width()) panel.addStation(u);
+                     && start_x >= 0 && start_x <= width()) panel->addStation(u);
             return true;
         }
         if (e->type != GDK_BUTTON_PRESS || a.kind == Kind::None) return true;
@@ -1340,12 +1672,12 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
         if (a.kind == Kind::Station && a.number >= pg->profile().size()) return true;
         pg->canvas_side = a.side;
         auto lane = pg->sourceLane(a.side);
-        if (a.kind == Kind::Station) panel.key = a.number;
+        if (a.kind == Kind::Station) pg->selected_station = panel->key = a.number;
         if (a.kind != Kind::Guide) drag = a;
-        panel.choose(lane, a.kind == Kind::Stop ? a.number : lane == panel.active ? panel.index : 0);
+        panel->choose(lane, a.kind == Kind::Stop ? a.number : lane == panel->active ? panel->index : 0);
         if (a.kind == Kind::Guide) return true;
         if (a.kind == Kind::Stop) {
-            auto g = panel.vector(lane);
+            auto g = panel->vector(lane);
             auto stop = g ? sp_get_nth_stop(g,a.number) : nullptr;
             if (!stop) return finish(false);
             start_offset = stop->offset;
@@ -1355,14 +1687,14 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
     }
 
     bool motion(GdkEventMotion *e) {
-        auto pg = panel.effect();
+        auto pg = target();
         if (!pg || drag.kind == Kind::None) return false;
         double dx = e->x-x0-start_x, dy = e->y-y0-start_y;
         if (!axis) {
             if (std::hypot(dx,dy) < 2) return true;
             axis = std::abs(dx) > std::abs(dy) ? 1 : 2;
             preview = std::make_shared<PG::Preview>();
-            preview->owner = panel.path;
+            preview->owner = panel->path;
             pg->preview = preview;
         }
         double du = (pg->reverse ? -dx : dx)/width();
@@ -1372,24 +1704,24 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
             auto &k = keys[drag.number];
             auto j = axis == 1 ? 0 : column(drag.side);
             StripCurve::move(keys, drag.number, j, k[j]+(axis == 1 ? du : dy/height()),
-                             panel.closed(), pg->inner_left.get(), pg->inner_right.get());
+                             panel->closed(), pg->inner_left.get(), pg->inner_right.get());
             preview->keys = std::move(keys);
         } else {
             auto lane = pg->sourceLane(drag.side);
-            auto g = panel.vector(lane);
+            auto g = panel->vector(lane);
             auto stop = g ? sp_get_nth_stop(g,drag.number) : nullptr;
             if (!stop) return finish(false);
             auto prev = stop->getPrevStop(), next = stop->getNextStop();
             double low = prev ? prev->offset : 0., high = next ? next->offset : 1.;
             if (low > high) return finish(false);
             preview->offset = std::clamp(start_offset+du,low,high);
-            panel.strips[lane].preview_offset(drag.number, preview->offset);
+            panel->strips[lane].preview_offset(drag.number, preview->offset);
             preview->lane = lane;
             preview->stop = drag.number;
             preview->padded = sp_get_nth_stop(g,0)->offset > 0;
         }
-        panel.path->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
-        panel.schedule();
+        panel->path->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
+        panel->schedule();
         return true;
     }
 
@@ -1397,33 +1729,35 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
         drag = {};
         auto p = std::move(preview);
         if (!p) return true;
-        if (p->lane < 5) panel.strips[p->lane].clear_preview();
-        if (!panel.effect()) return true;
-        panel.effect()->preview.reset();
-        panel.path->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
-        if (commit && !p->keys.empty() && p->keys != panel.effect()->profile()) {
-            panel.privateEffect();
-            panel.effect()->setProfile(p->keys);
-            panel.done(_("Position strip"));
+        if (p->lane < 5) panel->strips[p->lane].clear_preview();
+        auto pg = panel->effect();
+        if (!pg || pg->preview.lock() != p || panel->path != p->owner) return true;
+        commit = commit && target() == pg;
+        pg->preview.reset();
+        panel->path->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
+        if (commit && !p->keys.empty() && p->keys != panel->effect()->profile()) {
+            panel->privateEffect();
+            panel->effect()->setProfile(p->keys);
+            panel->done(_("Position strip"));
         } else if (commit && p->lane < 5) {
-            DocumentUndo::resetKey(panel.path->document);
-            panel.move(p->lane,p->stop,p->offset);
-            DocumentUndo::resetKey(panel.path->document);
+            DocumentUndo::resetKey(panel->path->document);
+            panel->move(p->lane,p->stop,p->offset);
+            DocumentUndo::resetKey(panel->path->document);
         }
-        panel.schedule();
+        panel->schedule();
         return true;
     }
 
     bool keyboard(GdkEventKey *e) {
-        if (!panel.effect()) return false;
         if (e->keyval == GDK_KEY_Escape) {
             if (drag.kind != Kind::None) finish(false); else hide();
             return true;
         }
+        if (!target()) return false;
         auto key = gdk_keyval_to_lower(e->keyval);
         if ((e->state & GDK_CONTROL_MASK) && (key == GDK_KEY_z || key == GDK_KEY_y)) {
             finish(false);
-            auto doc = panel.path->document;
+            auto doc = panel->path->document;
             if (key == GDK_KEY_y || (e->state & GDK_SHIFT_MASK)) DocumentUndo::redo(doc);
             else DocumentUndo::undo(doc);
             return true;
@@ -1432,20 +1766,35 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
     }
 
 public:
-    explicit Unfolded(PowerGradientEditor &editor) : panel(editor) {
+    static auto &windows() {
+        static std::map<SPDesktop *, std::unique_ptr<Unfolded>> instances;
+        return instances;
+    }
+
+    explicit Unfolded(SPDesktop *owner) : desktop(owner) {
         PG::quality_changed.connect(sigc::mem_fun(view, &Gtk::Widget::queue_draw));
-        if (auto desktop = SP_ACTIVE_DESKTOP) {
-            selection = desktop->getSelection()->connectChangedFirst([this](Selection *changed) {
-                if (changed->singleItem() != panel.path) hide();
-            });
-        }
+        teardown = desktop->connectDestroy([](SPDesktop *owner) {
+            windows().erase(owner);
+        });
+        selection = desktop->getSelection()->connectChangedFirst([this](Selection *) {
+            if (get_visible()) invalidate();
+        });
+        modified = desktop->getSelection()->connectModified([this](Selection *, unsigned) {
+            if (!get_visible() || pending) return;
+            if (target()) panel->schedule();
+            else if (panel || dynamic_cast<SPPath *>(desktop->getSelection()->singleItem())) invalidate();
+        });
+        replacement = desktop->connectDocumentReplaced([this](SPDesktop *, SPDocument *) { invalidate(); });
+        undo = INKSCAPE.signal_external_change.connect([this] {
+            if (get_visible()) invalidate();
+        });
         set_title(_("Power Gradient — Unfolded editor"));
         set_default_size(900,500);
-        if (auto parent = dynamic_cast<Gtk::Window *>(panel.get_toplevel())) set_transient_for(*parent);
+        if (auto parent = desktop->getToplevel()) set_transient_for(*parent);
         auto box = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL,8);
         box->set_border_width(10);
         add(*box);
-        auto &bar = panel.row(*box);
+        auto &bar = PowerGradientEditor::row(*box);
         bar.pack_start(*Gtk::make_managed<Gtk::Label>(_("Position interpolation")),Gtk::PACK_SHRINK);
         method.append(_("Linear"));
         method.append(_("Smooth"));
@@ -1465,14 +1814,14 @@ public:
         view.signal_motion_notify_event().connect(sigc::mem_fun(*this,&Unfolded::motion));
         view.signal_button_release_event().connect([this](GdkEventButton *e){ return e->button == 1 && finish(true); });
         signal_key_press_event().connect(sigc::mem_fun(*this,&Unfolded::keyboard),false);
-        signal_hide().connect([this]{ finish(false); });
+        signal_hide().connect([this]{ invalidate(); });
         close->signal_clicked().connect([this]{ hide(); });
         method.signal_changed().connect([this] {
-            if (!panel.updating) panel.interpolation.set_active(method.get_active_row_number());
+            if (target() && !panel->updating) panel->interpolation.set_active(method.get_active_row_number());
         });
-        add_key.signal_clicked().connect([this]{ panel.insert.clicked(); });
-        remove_key.signal_clicked().connect([this]{ panel.erase_key.clicked(); });
-        delete_stop.signal_clicked().connect([this]{ panel.remove.clicked(); });
+        add_key.signal_clicked().connect([this]{ if (target()) panel->insert.clicked(); });
+        remove_key.signal_clicked().connect([this]{ if (target()) panel->erase_key.clicked(); });
+        delete_stop.signal_clicked().connect([this]{ if (target()) panel->remove.clicked(); });
         box->pack_start(values,Gtk::PACK_SHRINK);
         auto help = Gtk::make_managed<Gtk::Label>(_("Drag diamonds along or across. Drag circles to move stops. Double-click a line to add a stop or the field to add a station."));
         help->set_line_wrap(true);
@@ -1482,42 +1831,62 @@ public:
         show_all_children();
     }
 
+    ~Unfolded() override {
+        finish(false);
+    }
+
+    void openFor(PowerGradientEditor &source) {
+        show();
+        if (!target()) {
+            pending.disconnect();
+            rebind();
+        }
+        if (target()) {
+            panel->index = source.index;
+            panel->key = source.key;
+            panel->sync();
+        }
+        present();
+    }
+
     void refresh() {
-        auto pg = panel.effect();
-        if (!pg || pg->mapping != PG::PARALLEL || !panel.vector(0)) return hide();
+        auto pg = target();
+        if (!pg) return disabled();
         auto side = pg->canvasSide();
-        auto g = panel.vector(panel.active);
-        auto stop = g ? sp_get_nth_stop(g,panel.index) : nullptr;
-        if (!stop) return hide();
-        auto keys = panel.visibleKeys();
-        auto name = side == 1 ? panel.center.get_label() : panel.labels[side].get_text();
-        auto offset = offsetOf(panel.active,panel.index,stop);
-        panel.offset.set_value(offset*100);
+        auto g = panel->vector(panel->active);
+        auto stop = g ? sp_get_nth_stop(g,panel->index) : nullptr;
+        if (!stop) return disabled();
+        auto label = panel->path->label();
+        if (!label || !*label) label = panel->path->getId();
+        set_title(Glib::ustring::compose(_("Power Gradient — Unfolded editor · %1"), label ? label : ""));
+        view.set_sensitive(true);
+        auto keys = panel->visibleKeys();
+        auto name = side == 1 ? panel->center.get_label() : panel->labels[side].get_text();
+        auto offset = offsetOf(panel->active,panel->index,stop);
         bool interior = interiorSide(side);
-        double u = interior && drag.kind != Kind::Stop ? keys[panel.key][0] : offset;
+        double u = interior && drag.kind != Kind::Stop ? keys[panel->key][0] : offset;
         std::ostringstream info;
         info << std::fixed << std::setprecision(2) << name;
-        if (interior && drag.kind != Kind::Stop) info << "    " << _("Station") << " " << panel.key+1;
+        if (interior && drag.kind != Kind::Stop) info << "    " << _("Station") << " " << panel->key+1;
         info << "    " << _("Along") << " " << 100*along(u) << "%    " << _("Across") << " "
-             << 100*across(curve(),side,u) << "%      " << _("Stop") << " " << panel.index+1
+             << 100*across(curve(),side,u) << "%      " << _("Stop") << " " << panel->index+1
              << "    " << _("Offset") << " " << 100*offset << "%";
         values.set_text(info.str());
         method.set_active(pg->smoothPositions() ? 1 : 0);
         method.set_sensitive(pg->use_center);
         add_key.set_sensitive(pg->use_center && keys.size() < 32);
         remove_key.set_sensitive(pg->use_center && keys.size() > 1);
-        delete_stop.set_sensitive(panel.remove.get_sensitive());
+        delete_stop.set_sensitive(panel->remove.get_sensitive());
         view.queue_draw();
     }
 };
 
 void PowerGradientEditor::openUnfolded()
 {
-    if (!effect()) return;
-    if (!unfolded) unfolded = std::make_unique<Unfolded>(*this);
-    unfolded->show();
-    sync();
-    unfolded->present();
+    if (!desktop || !effect() || desktop->getSelection()->singleItem() != path) return;
+    auto &window = Unfolded::windows()[desktop];
+    if (!window) window = std::make_unique<Unfolded>(desktop);
+    window->openFor(*this);
 }
 
 void PowerGradientEditor::refreshUnfolded()
@@ -1528,10 +1897,14 @@ void PowerGradientEditor::refreshUnfolded()
 
 Gtk::Widget *LPEPowerGradient::newWidget()
 {
-    auto desktop = SP_ACTIVE_DESKTOP;
+    return newWidget(SP_ACTIVE_DESKTOP);
+}
+
+Gtk::Widget *LPEPowerGradient::newWidget(SPDesktop *desktop)
+{
     auto path = desktop ? dynamic_cast<SPPath *>(desktop->getSelection()->singleItem()) : nullptr;
-    if (!path || path->getFirstPathEffectOfType(POWERGRADIENT) != this) return Effect::newWidget();
-    return Gtk::make_managed<PowerGradientEditor>(path);
+    if (!path || treatment(path) != this) return Effect::newWidget();
+    return Gtk::make_managed<PowerGradientEditor>(path, desktop);
 }
 
 } // namespace Inkscape::LivePathEffect

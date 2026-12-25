@@ -2,6 +2,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <cairo.h>
 #include <map>
 #include <memory>
@@ -60,6 +61,7 @@ public:
     void doOnApply(SPLPEItem const *) override;
     void doOnRemove(SPLPEItem const *) override;
     Gtk::Widget *newWidget() override;
+    Gtk::Widget *newWidget(SPDesktop *desktop);
     // Keep physical guide selection separate from the editable vector.
     // Linked edges can have distinct curves but the same stop handles.
     struct GuidePoint { double offset; Geom::Point point; };
@@ -127,7 +129,7 @@ public:
     std::set<double> subdivisions() const;
     void setProfile(Profile const &, std::set<double> const &subdivisions = {});
     void setting(char const *key, std::string const &value);
-    static Gtk::Widget *studio();
+    static Gtk::Widget *studio(std::function<SPDesktop *()> owner);
     static std::string command(Selection *, std::string const &);
     std::string diagnostic(SPPath *);
     std::string scope(SPPath *);

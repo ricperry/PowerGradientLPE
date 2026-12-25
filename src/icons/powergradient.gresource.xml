@@ -1,5 +1,6 @@
 <gresources>
   <gresource prefix="/org/inkscape/powergradient">
+    <file>previews.png</file>
     <file alias="scalable/actions/powergradient.svg">powergradient.svg</file>
     <file alias="symbolic/actions/powergradient-symbolic.svg">powergradient-symbolic.svg</file>
   </gresource>

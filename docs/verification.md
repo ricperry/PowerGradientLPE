@@ -4,7 +4,7 @@ Run `python3 tests/verify.py` after `scripts/build.sh`. For the Fedora 45 privat
 
 ## Development build · strip positions, presets and diagnostics
 
-The editor here is **Path → Path Effects**. Use the Gradient tool for on-canvas edits. Fill and Stroke retains its standard controls. Test changes with the development executable and a disposable profile. Never open the reference originals for writing.
+Open **Path → Path Effects** for presets, materials and checks. Open the unfolded editor from a Parallel effect in Path Effects. Use the Gradient tool for on-canvas edits. Test changes with the development executable and a disposable profile. Never open the reference originals for writing.
 
 ```sh
 ./scripts/build.sh
@@ -52,14 +52,30 @@ The synthetic pair in `tests/fixtures/taper` shares a PowerStroke outline. In `t
 | Taper after repair | 136,572 | 138,396 |
 | Control after repair | 136,580 | 138,396 |
 
-The fix accepts zero radius only for a failed open-end match with a declared zero-width cap and an outline vertex within 0.00001 times the spine length. The excessive-intersection guard still rejects the match. Only affected parallel ribbons get additional clipped overscan outside the edge rows to stabilize antialias coverage. The stored outline, spine, widths and color stops stay unchanged. The suite also checks nearby spine and width edits, a single center stop, regenerated outlines, reopen, mesh and portable output.
+The original recovery accepts zero radius for a failed open-end match with a declared zero-width cap and an outline vertex within 0.00001 times the spine length. The extra check below covers a slightly larger serialization error. The excessive-intersection guard still rejects the match. Only affected parallel ribbons get additional clipped overscan outside the edge rows to stabilize antialias coverage. The stored outline, spine, widths and color stops stay unchanged. The suite also checks nearby spine and width edits, a single center stop, regenerated outlines, reopen, mesh and portable output.
+
+### Saved thin tapers
+
+Run `python3 tests/glint.py` headlessly for Quality and `python3 tests/glint.py --gui` on a private graphical display for Fast. Each run uses temporary preferences. The precision-8 and precision-13 fixtures differ only in the generated outline. Both must pass the fallback check, including three default-precision saves from the seed. The test checks reflection, rotation, nonuniform scaling, reversal, nearby widths and rejection of invalid caps, missing tips, competing crossings and excess intersections.
+
+In the failing precision-8 outline, relative coordinate serialization discarded a vertical displacement of about 0.00424 early in the curve. At the last station the probe near (734.999971, 1220.000001) found both edges on the same side of the spine at signed distances −0.004186 and −0.004204. The nearest tip was 0.0042 away, outside the original 0.002902 tolerance. The headless render had no editor cache. At precision 13 the hits straddled the spine.
+
+Only after that recovery fails, a declared zero-width end can qualify within 0.00002 times the spine length. Require one apex with both adjoining edges heading inward on opposite sides of the tangent. Probe again just inside that tip and require one unambiguous finite positive width per side. Keep the original complexity limits. At 800 pixels the shift is about 0.01 pixel. The test allows mean absolute channel error below one level out of 255 over a 300 × 16 interior region and separately requires a pale vein between two orange shoulders. The precision-8 result measured 0.1018 in Fast and 0.1122 in Quality.
+
+### Materials and editor continuity
+
+1. Run [the regeneration check](../README.md#regenerate-the-materials-sheet-and-previews) and `python3 tests/materials.py`. Open [Materials.svg](../examples/Materials.svg) in the development build. Expect 56 live samples linked in pairs and ten independent header paths. Compare each pair with the [proof](images/Materials.png), including the sharp bevel, glass edges and luminous tips.
+2. In a blank document browse **Materials** by keyboard, code, name and category. Try a missing code and clear it. Check the title and undo history for changes. Repeat with a narrow dock in both themes. Apply a material to two strokes independently, then linked. Check undo and redo after each operation. A second linked application must create another preset. Use **Document** to extend the first group.
+3. On a disposable sheet edit one Satin stop, reshape the taper, detach the bar and edit it. Check both samples after undo, redo and reopen. Paste a linked sample into a second document. Check the two documents independently and reapply the built-in to verify the original colors.
+4. Open the unfolded editor, move it clear of the drawing and switch directly between paths with different strip counts. Request the editor again from the rebuilt Path Effects panel. Check the same window, bounds, title and canvas focus. Try Escape and change selection during a drag. Check that neither commits. Try multiple selection, no selection, an incompatible effect, deletion and undo. Check that explicitly closing the editor prevents it reappearing on selection. Close one of two document windows while both editors are open.
+5. For native action tests use `power-gradient-studio:material-linked m03` or `power-gradient-studio:material-independent f01` after selecting the targets. These commands take stable catalog IDs. Use `power-gradient-studio:linked #id` with the document preset ID to reuse an edited group.
 
 ### Canvas guides
 
 1. Open [Ribbons.svg](../examples/Ribbons.svg), select the gold ribbon and press **G**. Count five curved guides. Click **Inner right** on the canvas and confirm that Path Effects selects the corresponding strip. Click a stop on **Inner left** in the panel to switch back.
 2. Drag the second inner-right stop. Check the saved SVG after the drag, undo and redo. In an isolated Wayland run the offset went from 0.68 to 0.48403198, back to 0.68 and then to 0.48403198. Double-clicking the left guide added a fourth stop to that gradient alone.
 3. Apply one linked treatment to multiple paths and use left colors for both edges. Click the right edge and check that the shared edge strip is selected. Drag an interior stop. Verify that only its shared gradient changes across the linked paths. Disable Centerline and check for just two edge guides.
-4. Inspect Stroke paint in Fill and Stroke for the standard Inkscape controls. Hide the effect and check the ordinary SVG gradient.
+4. Check that Fill and Stroke retains its standard Inkscape controls. Hide the effect and check the ordinary SVG gradient.
 
 ### Station and treatment checks
 

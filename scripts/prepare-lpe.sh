@@ -5,7 +5,7 @@ src=$1
 applied() {
     git apply --reverse --check --directory="$src" "$1" 2>/dev/null
 }
-if ! applied inkscape-1.4.4-studio.patch; then
+if ! applied inkscape-1.4.4-desktop.patch && ! applied inkscape-1.4.4-studio.patch; then
     if ! applied inkscape-1.4.4-quality.patch; then
         if ! applied inkscape-1.4.4-mesh.patch; then
             if ! applied inkscape-1.4.4.patch; then
@@ -29,13 +29,23 @@ if ! applied inkscape-1.4.4-unfolded.patch; then
     fi
     git apply --directory="$src" inkscape-1.4.4-unfolded.patch
 fi
+if ! applied inkscape-1.4.4-desktop.patch; then
+    git apply --directory="$src" inkscape-1.4.4-desktop.patch
+fi
 for file in src/lpe-powergradient.{cpp,h} src/powergradient-editor.cpp src/powergradient-profile.h src/powergradient-sampling.h; do
     dest="$src/src/live_effects/${file##*/}"
     cmp -s "$file" "$dest" || cp "$file" "$dest"
 done
-# Embed both icons so a private build can use the system's unmodified themes.
+table="$src/src/live_effects/powergradient-materials.inc"
+python3 scripts/materials.py --header >"$table.tmp"
+if cmp -s "$table.tmp" "$table"; then
+    unlink "$table.tmp"
+else
+    mv "$table.tmp" "$table"
+fi
+# Embed icons and the native preview atlas in the library.
 icons="$src/src/live_effects/powergradient-icons.c"
-glib-compile-resources src/icons/powergradient.gresource.xml --sourcedir=src/icons \
+glib-compile-resources src/icons/powergradient.gresource.xml --sourcedir=src/icons --sourcedir=src/materials \
     --generate-source --c-name=powergradient --target="$icons.tmp"
 if cmp -s "$icons.tmp" "$icons"; then
     unlink "$icons.tmp"

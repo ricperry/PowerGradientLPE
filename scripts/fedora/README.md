@@ -38,6 +38,14 @@ The installer creates ~/.local/lib/inkscape-power-gradient and a per-user org.in
 
 Direct calls to /usr/bin/inkscape still use Fedora’s library. Quit all windows before switching between versions, since an existing instance may handle the next file.
 
+## Explore the materials
+
+Open a copy of **Materials.svg** from the archive. Each of the 28 materials appears on a curved taper and a straight stroke. Select either sample and edit a stop in **Path → Path Effects** to see both change. Use **Detach** to vary one sample.
+
+For your own paths, expand **Power Gradient presets & checks**, choose **Materials** and search by name or code. **Apply independently** gives each path its own copy. **Apply linked** creates a new shared preset for the selection. Choose **Document** to reuse one you already edited.
+
+Open **Unfolded editor…** on a Parallel effect to move stops and strip positions in a separate window. Select another path to keep editing there. Enable **High-quality rendering** before exporting a PNG from the GUI. This setting applies to all documents in that instance. Independent headless exports use high quality automatically.
+
 ## Updates and removal
 
 Run the following check after Fedora updates.
@@ -56,4 +64,4 @@ To restore the system launcher, quit Inkscape and run the following command. Thi
 
 ## Build locally
 
-In the PowerGradientLPE checkout, run scripts/fedora/package.sh with Fedora’s Inkscape build dependencies, rpmkeys, rpm2cpio, cpio, Git, curl, CMake, GCC, Ninja, glib-compile-resources, binutils, tar and xz available. The script verifies the Fedora source RPM, applies Fedora’s Poppler patch and the project patches, and writes the private archive under build/. The optional JOBS variable sets parallelism. The archive is intended for personal use on this package build.
+In the PowerGradientLPE checkout, run scripts/fedora/package.sh with Fedora’s Inkscape build dependencies, rpmkeys, rpm2cpio, cpio, Git, Python 3, curl, CMake, GCC, Ninja, glib-compile-resources, binutils, tar and xz available. The script verifies the Fedora source RPM, applies Fedora’s Poppler patch and the project patches, and writes the private archive under build/. The optional JOBS variable sets parallelism. The archive is intended for personal use on this package build.
