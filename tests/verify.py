@@ -12,6 +12,7 @@ from PIL import Image
 
 from examples import ROOT, SVG, INK, examples
 from closed import closed
+from parallel import add_ramp, parallel
 
 gi.require_version("Rsvg", "2.0")
 from gi.repository import Rsvg
@@ -37,7 +38,7 @@ def render(binary, src, dst):
     return np.asarray(Image.open(dst).convert("RGB"), dtype=int)
 
 
-def grouped(svg, ids, *, mesh=False):
+def grouped(svg, ids, *, mesh=False, variable=()):
     doc = ET.parse(svg)
     nodes = doc.findall(".//*[@id]")
     by_id = {n.get("id"): n for n in nodes}
@@ -48,7 +49,7 @@ def grouped(svg, ids, *, mesh=False):
         if mesh:
             shape, = group.iter(SVG+"path")
             gradient, = group.iter(SVG+"meshgradient")
-            attr = "fill" if key.endswith("Variable") else "stroke"
+            attr = "fill" if key.endswith("Variable") or key in variable else "stroke"
             assert shape.get(attr) == f"url(#{gradient.get('id')})", key
             assert gradient.get("gradientUnits") == "userSpaceOnUse"
             assert len(gradient) and len(gradient[0])
@@ -94,6 +95,13 @@ def check_pixels(name, image):
         near(846, 332, (221, 255, 243))
         assert abs(image[332, 868] - image[332, 824]).max() < 25
         assert image[332, 1318, 1] - image[332, 1272, 1] > 150
+    elif name == "Parallel":
+        # Same geometry, different center and right edge shading.
+        near(250, 645, (173, 100, 67))
+        near(730, 645, (252, 187, 100))
+        near(730, 675, (149, 73, 63))
+        near(1210, 675, (254, 188, 95))
+        near(1224, 934, (224, 103, 32))
     else:
         near(90, 410, (255, 171, 22))
         near(570, 397, (0, 188, 183))
@@ -105,12 +113,68 @@ def check_pixels(name, image):
         assert image[571, 1450, 1] - image[584, 1450, 1] > 140
 
 
-def flatten_mesh(svg, ids):
-    actions = ";".join(f"select-clear;select-by-id:{key};power-gradient-flatten-mesh" for key in ids)
-    mesh = svg.with_name(svg.stem + "-mesh.svg")
+PRESETS = {"compact": "-compact", "balanced": "", "maximum": "-maximum"}
+
+
+def flatten_mesh(svg, ids, variable=(), quality="balanced"):
+    suffix = PRESETS[quality]
+    actions = ";".join(f"select-clear;select-by-id:{key};power-gradient-flatten-mesh{suffix}" for key in ids)
+    mesh = svg.with_name(svg.stem + "-mesh" + suffix + ".svg")
     run(NATIVE, svg, "--actions=" + actions, "--export-plain-svg", "-o", mesh)
-    grouped(mesh, ids, mesh=True)
+    grouped(mesh, ids, mesh=True, variable=variable)
     return mesh
+
+
+def mesh_quality():
+    """Compare the very same copper PowerStroke, including the transparent tips."""
+    folder = OUT / "mesh-quality"
+    folder.mkdir(exist_ok=True)
+    root = ET.parse(ROOT / "examples/Parallel.svg").getroot()
+    root.attrib.clear()
+    root.attrib.update(dict(width="500", height="240", viewBox="0 0 500 240"))
+    for node in list(root):
+        if node.tag == SVG+"defs":
+            for resource in list(node):
+                if not resource.get("id", "").startswith("sample7"):
+                    node.remove(resource)
+        elif node.get("id") == "sample7":
+            node.set("transform", "translate(25,20)")
+        else:
+            root.remove(node)
+    source = folder / "copper.svg"
+    ET.ElementTree(root).write(source, encoding="utf-8")
+
+    def pixels(binary, svg):
+        png = svg.with_suffix(".png")
+        run(binary, svg, "--export-width=2000", "-o", png)
+        with Image.open(png) as image:
+            rgba = np.array(image.convert("RGBA"), dtype=np.float32)
+        alpha = rgba[:, :, 3]
+        return (rgba[:, :, :3]-255) * (alpha[:, :, None]/255) + 255, alpha
+
+    live, alpha = pixels(NATIVE, source)
+    results = {}
+    for quality, limit in zip(PRESETS, (3., 1.5, .6)):
+        svg = flatten_mesh(source, ["sample7"], {"sample7"}, quality)
+        rows = ET.parse(svg).findall(f".//{SVG}meshrow")
+        m, n = len(rows), len(rows[0])
+        assert all(len(row) == n for row in rows)
+        saved = folder / f"{quality}-resaved.svg"
+        run(STOCK, svg, "-o", saved)
+        for file in (svg, saved):
+            assert len(ET.parse(file).findall(f".//{SVG}meshpatch")) == m*n
+            image, coverage = pixels(STOCK, file)
+            assert coverage[alpha == 255].min() >= 250, file
+            delta = np.abs(image-live)
+            error = float(delta[alpha > 0].mean())
+            assert error < limit, (file, error)
+            if file == svg:
+                results[quality] = (svg, m, n, error)
+                print(quality, f"{m} × {n} patches,", (m+1)*(n+1), "corners,",
+                      (3*m+1)*(3*n+1), "handles, mean RGB difference", round(error, 3))
+    compact, balanced, maximum = [m*n for _, m, n, _ in results.values()]
+    assert compact < balanced < maximum/2 and maximum == 640
+    return results
 
 
 def verify(name, root):
@@ -124,7 +188,8 @@ def verify(name, root):
     check_pixels(name, reopened)
     assert abs(reopened-live).mean() < 0.1
     ids = [n.get("id") for n in root.iter(SVG+"path") if INK+"path-effect" in n.attrib]
-    mesh = flatten_mesh(svg, ids)
+    variable = {n.get("id") for n in root.iter(SVG+"path") if ";" in n.get(INK+"path-effect", "")}
+    mesh = flatten_mesh(svg, ids, variable)
     resaved = OUT / f"{name}-mesh-resaved.svg"
     run(STOCK, mesh, "-o", resaved)
     assert len(ET.parse(resaved).findall(f".//{SVG}meshgradient")) == len(ids)
@@ -206,12 +271,126 @@ def uneven_stops():
     print("Mesh hard stops and alpha passed")
 
 
+def parallel_gradients():
+    live, _, _ = verify("Parallel", parallel())
+    example = render(NATIVE, ROOT/"examples/Parallel.svg", OUT/"Parallel-example.png")
+    assert abs(live-example).mean() < .1
+    for closed_name, crossing in (("Loop", False), ("Crossing", True)):
+        sheet = closed(crossing)
+        for pg in sheet.findall(f".//{INK}path-effect[@effect='powergradient']"):
+            pg.set("mapping", "parallel")
+            pg.set("powergradient-right", "#acrossRamp")
+            pg.set("powergradient-center", "#loopRamp")
+            pg.set("use_center", "true")
+        file = OUT/f"Parallel-{closed_name}.svg"
+        ET.ElementTree(sheet).write(file)
+        image = render(NATIVE, file, file.with_suffix(".png"))
+        ids = [n.get("id") for n in sheet.iter(SVG+"path") if INK+"path-effect" in n.attrib]
+        mesh = flatten_mesh(file, ids)
+        exported = render(STOCK, mesh, mesh.with_suffix(".png"))
+        assert abs(image-exported).mean() < .8, closed_name
+
+    saved = ET.parse(OUT/"Parallel-saved.svg")
+    for suffix, count in (("Left", 3), ("Center", 7), ("Right", 2)):
+        gradient = saved.find(f".//*[@id='sample5{suffix}']")
+        assert len(gradient.findall(SVG+"stop")) == count
+    # A horizontal stroke gives known longitudinal and transverse samples.
+    root = ET.Element(SVG+"svg", nsmap={None: SVG[1:-1], "inkscape": INK[1:-1]},
+                      width="600", height="300")
+    defs = ET.SubElement(root, SVG+"defs")
+    add_ramp(defs, "left", [(0, "#ff0000"), (.25, "#ffff00"), (1, "#00ff00")])
+    add_ramp(defs, "middle", [(0, "#ffffff"), (.55, "#00ffff"), (.55, "#ff00ff"), (1, "#000000")])
+    add_ramp(defs, "right", [(0, "#0000ff"), (1, "#000000")])
+    add_ramp(defs, "unused", [(0, "#123456"), (1, "#ffffff")])
+    pg = ET.SubElement(defs, INK+"path-effect", id="pg", effect="powergradient", mapping="parallel",
+                       is_visible="true", lpeversion="1", use_center="true")
+    pg.set("powergradient-center", "#middle")
+    pg.set("powergradient-right", "#right")
+    path = ET.SubElement(root, SVG+"path", id="line", style="stroke:url(#left);stroke-width:120;fill:none")
+    path.set(INK+"path-effect", "#pg")
+    path.set(INK+"original-d", "M50,150 H60 H550")
+    path.set("d", path.get(INK+"original-d"))
+    svg = OUT/"Lanes.svg"
+
+    def draw():
+        ET.ElementTree(root).write(svg)
+        return render(NATIVE, svg, svg.with_suffix(".png"))
+
+    def near(pixel, expected):
+        assert abs(pixel-expected).max() <= 12, (pixel, expected)
+
+    def check(image):
+        near(image[91, 175], (255, 255, 0))
+        near(image[208, 175], (0, 0, 191))
+        near(image[150, 321], (0, 255, 255))
+        near(image[150, 329], (255, 0, 255))
+
+    live = draw()
+    check(live)
+    mesh = flatten_mesh(svg, ["line"])
+    check(render(STOCK, mesh, mesh.with_suffix(".png")))
+    portable = OUT/"Lanes-flat.svg"
+    run(NATIVE, svg, "--actions=select-by-id:line;power-gradient-flatten", "--export-plain-svg", "-o", portable)
+    check(render(STOCK, portable, portable.with_suffix(".png")))
+    pg.set("smooth_shading", "true")
+    softened = draw()
+    check(softened)
+    smooth_mesh = flatten_mesh(svg, ["line"])
+    check(render(STOCK, smooth_mesh, smooth_mesh.with_suffix(".png")))
+    # Rounding the center ridge reduces the change immediately next to it.
+    def contrast(pixels):
+        return abs(pixels[150, 310]-pixels[156, 310]).sum()
+    assert contrast(softened) < contrast(live) * .65, (contrast(softened), contrast(live))
+    middle = defs.find(f"{SVG}linearGradient[@id='middle']")
+    middle[2].set("style", "stop-color:#ff00ff;stop-opacity:.35")
+    draw()
+    meshes = [flatten_mesh(svg, ["line"], quality=q) for q in PRESETS]
+    for mesh in meshes:
+        render(STOCK, mesh, mesh.with_suffix(".png"))
+    for file in (svg, *meshes):
+        with Image.open(file.with_suffix(".png")) as image:
+            alpha = image.convert("RGBA").getchannel("A")
+            assert alpha.getpixel((321, 150)) >= 250
+            assert 86 <= alpha.getpixel((329, 150)) <= 100
+    middle[2].set("style", "stop-color:#ff00ff;stop-opacity:1")
+    pg.set("smooth_shading", "false")
+    for key, color in (("left", (255, 255, 0)), ("right", (0, 0, 191))):
+        pg.set("edge_source", key)
+        image = draw()
+        for y in (91, 208):
+            near(image[y, 175], color)
+        near(image[150, 321], (0, 255, 255))
+    pg.set("use_center", "false")
+    two = draw()
+    near(two[150, 175], (128, 128, 96))
+    pg.set("use_center", "true")
+    pg.set("edge_source", "independent")
+    pg.set("reverse", "true")
+    check(draw()[:, ::-1])
+    pg.set("reverse", "false")
+    for attr in ("d", INK+"original-d"):
+        path.set(attr, "M550,150 H60 H50")
+    check(draw()[::-1, ::-1])
+    pg.set("mapping", "along")
+    pg.set("use_center", "false")
+    pg.set("is_visible", "false")
+    fallback = draw()
+    near(fallback[150, 175], fallback[100, 175])
+    clean = OUT/"Lanes-clean.svg"
+    run(NATIVE, svg, "--vacuum-defs", "-o", clean)
+    ids = {n.get("id") for n in ET.parse(clean).iter(SVG+"linearGradient")}
+    assert {"left", "middle", "right"} <= ids and "unused" not in ids, ids
+    print("Parallel gradients, hard stops, edge sharing, path reversal and cleanup passed")
+
+
 if __name__ == "__main__":
     for binary in (STOCK, NATIVE):
         version = run(binary, "--version").strip()
         print(binary, version)
         assert "1.4.4" in version
     uneven_stops()
+    mesh_quality()
+    parallel_gradients()
     verify("FigureEight", closed(True))
     verify("Closed", closed())
     verify("PowerGradient", examples())

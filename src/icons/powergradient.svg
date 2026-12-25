@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="-2 -2 20 20">
+  <!-- Small-size version of PowerGradientIcon.svg with open handles. -->
+  <defs>
+    <linearGradient id="out" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="14" y2="14">
+      <stop stop-color="#fc0091"/>
+      <stop offset="1" stop-color="#ff74bb"/>
+    </linearGradient>
+    <linearGradient id="back" gradientUnits="userSpaceOnUse" x1="14" y1="14" x2="2" y2="2">
+      <stop stop-color="#ff74bb"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke-width="2">
+    <path stroke="url(#out)" d="M2.17 2.12C5.54-1.04 7.02 2.6 8 8S10.46 17.04 13.83 13.88"/>
+    <path stroke="url(#back)" d="M13.83 13.88C17.02 10.59 13.4 8.98 8 8S-1.02 5.41 2.17 2.12"/>
+  </g>
+  <g fill="none" stroke="#2e3436" stroke-width=".9">
+    <path d="M5 5L11 11"/>
+    <rect x="2.95" y="2.95" width="2.1" height="2.1" rx=".2"/>
+    <circle cx="11.84" cy="11.84" r="1.21"/>
+  </g>
+</svg>

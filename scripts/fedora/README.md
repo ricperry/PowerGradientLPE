@@ -11,7 +11,9 @@ Quit all Inkscape windows. From the extracted package directory, run these comma
 ./power-gradient install
 ```
 
-Open Inkscape from GNOME or open an SVG associated with Inkscape. On a path with a linear gradient stroke, open Path → Path Effects and search for Power Gradient. Choose Along the path, Center to both edges or Edge to edge. For a variable width path, add Power Gradient after Power stroke and edit the fill gradient.
+Open Inkscape from GNOME or open an SVG associated with Inkscape. Select a path, open **Path → Path Effects** and search for **Power Gradient**. For a variable width path, add Power Gradient immediately after Power stroke. A solid color starts with two matching stops. The editor uses the existing stroke gradient or the PowerStroke fill gradient when available.
+
+Choose **Parallel gradients** for separate left and right shading. Turn on **Centerline** for a third strip and an option to use either edge on both sides. **Smooth shading** rounds highlights. Double-click a strip to add a stop, drag a handle to move it, and click the color swatch or eyedropper to recolor it. The previous and next arrows can select coincident stops. Click the horizontal mirror above a strip to reverse that gradient. **Copy** and **Paste** transfer the whole active gradient between strips.
 
 The installer creates ~/.local/lib/inkscape-power-gradient and a per-user org.inkscape.Inkscape.desktop under the applications directory in XDG_DATA_HOME (normally ~/.local/share). It refuses to overwrite an existing override. The command below launches the patched version from a terminal.
 
@@ -29,7 +31,7 @@ Run the following check after Fedora updates.
 ~/.local/lib/inkscape-power-gradient/power-gradient status
 ```
 
-If the package version, file checksums or library dependencies no longer match, the launcher falls back to stock Inkscape. **Avoid saving live masters in stock Inkscape.** Keep an editable original. On a copy, open the dropdown on the Power Gradient row. Choose **Flatten to Mesh** for a single path in a group with an editable Inkscape mesh, or **Flatten to Portable SVG** for standard grouped paths that work in viewers without mesh support. To edit the mesh, enter the group, select its path and use the Mesh tool.
+If the package version, file checksums or library dependencies no longer match, the launcher falls back to stock Inkscape. **Avoid saving live masters in stock Inkscape.** Keep an editable original. On a copy, open the dropdown on the Power Gradient row. Choose **Flatten to Mesh** and select **Balanced** (default), **Compact** or **Maximum fidelity** for a single path in a group with an editable Inkscape mesh, or **Flatten to Portable SVG** for standard grouped paths that work in viewers without mesh support. To edit the mesh, enter the group, select its path and use the Mesh tool.
 
 To restore the system launcher, quit Inkscape and run the following command. This leaves settings, history and artwork in place.
 
@@ -39,4 +41,4 @@ To restore the system launcher, quit Inkscape and run the following command. Thi
 
 ## Build locally
 
-In the PowerGradientLPE checkout, run scripts/fedora/package.sh with Fedora’s Inkscape build dependencies, rpmkeys, rpm2cpio, cpio, Git, curl, CMake, GCC, Ninja, binutils, tar and xz available. The script verifies the Fedora source RPM, applies Fedora’s Poppler patch and the project patches, and writes the private archive under build/. The optional JOBS variable sets parallelism. The archive is intended for personal use on this package build.
+In the PowerGradientLPE checkout, run scripts/fedora/package.sh with Fedora’s Inkscape build dependencies, rpmkeys, rpm2cpio, cpio, Git, curl, CMake, GCC, Ninja, glib-compile-resources, binutils, tar and xz available. The script verifies the Fedora source RPM, applies Fedora’s Poppler patch and the project patches, and writes the private archive under build/. The optional JOBS variable sets parallelism. The archive is intended for personal use on this package build.

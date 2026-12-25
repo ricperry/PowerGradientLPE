@@ -1,17 +1,32 @@
 #!/usr/bin/env bash
-# Run from the project root. The second patch also upgrades an older build tree.
+# Run from the project root. Upgrade older extracted trees in patch order.
 set -euo pipefail
 src=$1
 applied() {
     git apply --reverse --check --directory="$src" "$1" 2>/dev/null
 }
-if ! applied inkscape-1.4.4-mesh.patch; then
-    if ! applied inkscape-1.4.4.patch; then
-        git apply --directory="$src" inkscape-1.4.4.patch
+if ! applied inkscape-1.4.4-quality.patch; then
+    if ! applied inkscape-1.4.4-mesh.patch; then
+        if ! applied inkscape-1.4.4.patch; then
+            git apply --directory="$src" inkscape-1.4.4.patch
+        fi
+        git apply --directory="$src" inkscape-1.4.4-mesh.patch
     fi
-    git apply --directory="$src" inkscape-1.4.4-mesh.patch
+    if ! applied inkscape-1.4.4-parallel.patch; then
+        git apply --directory="$src" inkscape-1.4.4-parallel.patch
+    fi
+    git apply --directory="$src" inkscape-1.4.4-quality.patch
 fi
-for file in src/lpe-powergradient.{cpp,h}; do
+for file in src/lpe-powergradient.{cpp,h} src/powergradient-editor.cpp; do
     dest="$src/src/live_effects/${file##*/}"
     cmp -s "$file" "$dest" || cp "$file" "$dest"
 done
+# Embed both icons so a private build can use the system's unmodified themes.
+icons="$src/src/live_effects/powergradient-icons.c"
+glib-compile-resources src/icons/powergradient.gresource.xml --sourcedir=src/icons \
+    --generate-source --c-name=powergradient --target="$icons.tmp"
+if cmp -s "$icons.tmp" "$icons"; then
+    unlink "$icons.tmp"
+else
+    mv "$icons.tmp" "$icons"
+fi

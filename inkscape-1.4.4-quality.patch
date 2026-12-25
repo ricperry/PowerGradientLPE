@@ -1,0 +1,88 @@
+--- a/src/actions/actions-paths.cpp
++++ b/src/actions/actions-paths.cpp
+@@ -115,5 +115,7 @@
+ }
+ 
+-static void flatten_power_gradient(InkscapeApplication *app, bool mesh)
++using Inkscape::LivePathEffect::PowerGradientOutput;
++
++static void flatten_power_gradient(InkscapeApplication *app, PowerGradientOutput output)
+ {
+     auto selection = app->get_active_selection();
+@@ -123,5 +125,5 @@
+     if (!effect || !item->setCurrentPathEffect(effect->getLPEObj())) return;
+     using Gradient = Inkscape::LivePathEffect::LPEPowerGradient;
+-    auto result = Gradient::flatten(item, mesh ? Gradient::Output::Mesh : Gradient::Output::Portable);
++    auto result = Gradient::flatten(item, output);
+     if (result && result != item) {
+         selection->set(result);
+@@ -309,6 +311,11 @@
+     gapp->add_action(               "path-split",              sigc::bind(sigc::ptr_fun(&select_path_split),         app));
+     gapp->add_action(               "path-fracture",           sigc::bind(sigc::ptr_fun(&select_path_fracture),      app));
+-    gapp->add_action("power-gradient-flatten", sigc::bind(sigc::ptr_fun(&flatten_power_gradient), app, false));
+-    gapp->add_action("power-gradient-flatten-mesh", sigc::bind(sigc::ptr_fun(&flatten_power_gradient), app, true));
++    auto gradient = [app](PowerGradientOutput output) {
++        return sigc::bind(sigc::ptr_fun(&flatten_power_gradient), app, output);
++    };
++    gapp->add_action("power-gradient-flatten", gradient(PowerGradientOutput::Portable));
++    gapp->add_action("power-gradient-flatten-mesh", gradient(PowerGradientOutput::Balanced));
++    gapp->add_action("power-gradient-flatten-mesh-compact", gradient(PowerGradientOutput::Compact));
++    gapp->add_action("power-gradient-flatten-mesh-maximum", gradient(PowerGradientOutput::Maximum));
+     gapp->add_action(               "path-flatten",            sigc::bind(sigc::ptr_fun(&select_path_flatten) ,      app));
+     gapp->add_action(               "path-fill-between-paths", sigc::bind(sigc::ptr_fun(&fill_between_paths),        app));
+--- a/src/ui/dialog/livepatheffect-editor.h
++++ b/src/ui/dialog/livepatheffect-editor.h
+@@ -45,4 +45,5 @@
+ class Effect;
+ class LPEObjectReference;
++enum class PowerGradientOutput;
+ } // namespace Inkscape::LivePathEffect
+ 
+@@ -103,5 +104,5 @@
+     void clearMenu();
+     void setMenu();
+-    bool lpeFlatten(PathEffectSharedPtr const &lperef, bool mesh);
++    bool lpeFlatten(PathEffectSharedPtr const &lperef, LivePathEffect::PowerGradientOutput output);
+     SPLPEItem * clonetolpeitem();
+ 
+--- a/src/ui/dialog/livepatheffect-editor.cpp
++++ b/src/ui/dialog/livepatheffect-editor.cpp
+@@ -873,5 +873,9 @@
+                 if (!action || !action.equal(flatten)) continue;
+                 section->remove(i);
+-                section->insert(i, _("Flatten to Mesh"), "lpe-item.flatten-mesh");
++                auto quality = Gio::Menu::create();
++                quality->append(_("Balanced (default)"), "lpe-item.flatten-mesh");
++                quality->append(_("Compact"), "lpe-item.flatten-mesh-compact");
++                quality->append(_("Maximum fidelity"), "lpe-item.flatten-mesh-maximum");
++                section->insert_submenu(i, _("Flatten to Mesh"), quality);
+                 section->insert(i + 1, _("Flatten to Portable SVG"), "lpe-item.flatten");
+                 break;
+@@ -1047,5 +1051,5 @@
+ 
+ bool 
+-LivePathEffectEditor::lpeFlatten(PathEffectSharedPtr const &lperef, bool mesh)
++LivePathEffectEditor::lpeFlatten(PathEffectSharedPtr const &lperef, LivePathEffect::PowerGradientOutput output)
+ {
+     if (!current_lpeitem->setCurrentPathEffect(lperef)) return false;
+@@ -1053,5 +1057,6 @@
+     auto const before = current_lpeitem;
+     using Gradient = LivePathEffect::LPEPowerGradient;
+-    auto result = mesh ? Gradient::flatten(before, Gradient::Output::Mesh) : before->flattenCurrentPathEffect();
++    bool const mesh = output != LivePathEffect::PowerGradientOutput::Portable;
++    auto result = mesh ? Gradient::flatten(before, output) : before->flattenCurrentPathEffect();
+     if (!result || (gradient && result == before)) return false;
+     current_lpeitem = result;
+@@ -1185,7 +1190,10 @@
+     add_action(group, "move-down" , !is_last , *this , &Self::do_item_action_undoable, lperef,
+                &SPLPEItem::downCurrentPathEffect     , _("Move path effect down")            );
+-    add_action(group, "flatten", true, *this, &Self::lpeFlatten, lperef, false);
++    using Output = LivePathEffect::PowerGradientOutput;
++    add_action(group, "flatten", true, *this, &Self::lpeFlatten, lperef, Output::Portable);
+     if (lperef->lpeobject->get_lpe()->effectType() == LivePathEffect::POWERGRADIENT) {
+-        add_action(group, "flatten-mesh", true, *this, &Self::lpeFlatten, lperef, true);
++        add_action(group, "flatten-mesh", true, *this, &Self::lpeFlatten, lperef, Output::Balanced);
++        add_action(group, "flatten-mesh-compact", true, *this, &Self::lpeFlatten, lperef, Output::Compact);
++        add_action(group, "flatten-mesh-maximum", true, *this, &Self::lpeFlatten, lperef, Output::Maximum);
+     }
+     add_action(group, "set-def"   , !has_defs, *this , &Self::do_item_action_defaults, lperef,

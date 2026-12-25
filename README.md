@@ -1,38 +1,58 @@
 # Power Gradient for Inkscape
 
-Power Gradient is a C++ Live Path Effect that bends a linear gradient along a stroke or across its width. Edit stops with Inkscape’s Gradient tool, reshape the path with the Node tool, or drag a PowerStroke width handle. The paint follows each edit.
+Power Gradient is a Live Path Effect that lets a gradient follow a stroke around bends, through crossings and across changes in width. Edit the stops in **Path Effects**, then reshape the path or drag a PowerStroke width handle. The shading follows the edit.
+
+| Stock Inkscape 1.4.4 · Linear gradient | Power Gradient · Along the path |
+| --- | --- |
+| ![The two passes through the loop share the same pink at the crossing.](docs/images/studio/coil-stock.png) | ![The blue-violet part of the loop crosses over the coral part.](docs/images/studio/coil.png) |
+| ![A vertical gold band cuts through a variable-width ribbon.](docs/images/studio/signal-stock.png) | ![The gold band turns with the ribbon, with both boundaries perpendicular to the path.](docs/images/studio/signal.png) |
+
+Follow the **loop** from yellow to turquoise. A horizontal gradient assigns the same color to both passes at the crossing. **Along the path** measures distance from the first node, so the later pass can be blue while the earlier one is still coral.
+
+The **gold band** uses a PowerStroke with two stops at 41% and another pair at 59%. The coincident stops give the band sharp borders. Move either pair and the border stays perpendicular to the curve.
+
+[Open the nine editable studies](examples/Studio.svg) in the [patched Inkscape 1.4.4 build](#build-and-run). To share your work with someone using stock Inkscape or a browser, [flatten a copy](#share-as-standard-svg).
 
 > **To the Inkscape maintainers**
 >
 > I invite you to incorporate Power Gradient into Inkscape’s main codebase if you think it would be a good fit. Please feel free to adapt the implementation to Inkscape’s needs.
 
-| Stock Inkscape 1.4.4 · Linear gradient | Power Gradient · Along the path |
-| --- | --- |
-| ![All three passes of a tapered stroke repeat the same orange-to-teal gradient from left to right.](docs/images/turns-stock.png) | ![Orange starts at the upper tip, becomes pink around the first turn, then purple and blue before reaching teal at the lower tip.](docs/images/turns-live.png) |
+## Stroke studies
 
-Look down the middle of the [three-pass PowerStroke](examples/PowerGradient.svg). A horizontal linear gradient gives all three passes the same color at the same horizontal position. **Along the path** measures distance from the first node to the last, so the colors travel around both turns. A stop at 28% stays 28% of the way along the curve, even when the nodes are unevenly spaced.
+![Nine editable studies. The top row shows three mapping modes on ordinary strokes. The middle row compares three ways to shade a PowerStroke. The bottom row shows a closed rosette, a gold band and a figure eight.](docs/images/studio/gallery.png)
 
-**Development build** · This repository patches [Inkscape 1.4.4](https://inkscape.org/release/inkscape-1.4.4/). The live effect requires a [local build](#build-and-run). [Flatten](#share-as-standard-svg) produces standard SVG groups that open in stock Inkscape.
-
-## Across the stroke
+### Across the stroke
 
 | Stock linear gradient | Center to both edges | Edge to edge |
 | --- | --- | --- |
-| ![A wavy stroke changes from mint at the left to navy at the right.](docs/images/width-stock.png) | ![A narrow mint highlight follows the center of the wave, with navy along both edges.](docs/images/width-live.png) | ![The upper edge stays mint and the lower edge stays navy around each bend.](docs/images/edge-live.png) |
+| ![The raised bend changes from mint to blue from left to right.](docs/images/studio/tube-stock.png) | ![A mint line follows the center of the entire bend.](docs/images/studio/tube.png) | ![The light runs along one edge of the bend while the opposite edge stays dark.](docs/images/studio/bevel.png) |
 
-**Center to both edges** mirrors the stops on either side of the centerline. **Edge to edge** runs the full gradient across the stroke once. Both modes follow the local width, including PowerStroke tapers. Use **Reverse colors** to swap the ends of the gradient while keeping the path direction.
+The same four stops give two different lighting effects. **Center to both edges** mirrors the gradient on either side of the spine. **Edge to edge** runs it once across the local width. Click the mirror icon above the strip to swap the light and dark sides without reversing the path.
 
-## Closed paths and crossings
+### Parallel gradients
 
-| Stock linear gradient | Power Gradient |
+Compare the three ribbons in the middle row of [Studio.svg](examples/Studio.svg). They share one curve design and the same seven width settings. Each ribbon is a separate editable PowerStroke.
+
+- **Two gradients** blends between four stops on the left edge and three on the right. Left and right follow the direction of travel along the path.
+- **Three gradients** adds seven centerline stops. The white stop at 32% lights the first crest. Try dragging it toward the second bend while watching the two edges.
+- **Shared edges** uses the left gradient on both sides. Under **Edge colors**, choose **Use left for both** or **Use right for both**. Return to **Independent** to recover the hidden gradient. Disabling Centerline preserves its stops and the edge choice for later.
+
+| Stock PowerStroke fill | Parallel gradients | With Smooth shading |
+| --- | --- | --- |
+| ![The ordinary fill follows a straight turquoise-to-gold gradient.](docs/images/studio/prism-stock.png) | ![A white point and a narrow ridge appear on the ribbon’s blue crest.](docs/images/studio/prism-linear.png) | ![The same white stop produces a rounded highlight across the crest.](docs/images/studio/prism.png) |
+
+Each gradient has its own stop positions, colors and opacity. At each distance along the path, Power Gradient samples the active gradients and blends their colors across the width. **Smooth shading** rounds the highlight without moving the stops. It is off by default. Coincident stops still give a hard transition.
+
+### Closed paths and crossings
+
+| Stock linear gradient | Power Gradient · Along the path |
 | --- | --- |
-| ![A ring shaded from orange at the left to teal at the right.](docs/images/loop-stock.png) | ![Colors travel clockwise around the ring, meeting at the top. The pale interior stays unchanged.](docs/images/loop-live.png) |
-| ![A variable-width figure eight with a horizontal mint-to-navy gradient.](docs/images/crossing-stock.png) | ![A mint highlight tracks the width of the figure eight. The rising diagonal passes above the falling diagonal.](docs/images/crossing-live.png) |
+| ![The left and right lobes of a closed rosette are gold.](docs/images/studio/petal-stock.png) | ![Gold flows through coral, pink and violet around the rosette before returning to gold.](docs/images/studio/petal.png) |
+| ![The two diagonals of a figure eight merge into a single turquoise crossing.](docs/images/studio/knot-stock.png) | ![The blue diagonal crosses over the gold diagonal.](docs/images/studio/knot.png) |
 
-- **[Closed stroke](examples/Closed.svg)** · The gradient includes the closing segment. The ring shows the seam at the first node, at twelve o’clock. Match the endpoint colors for a continuous loop. The interior fill stays independent.
-- **[Figure eight](examples/FigureEight.svg)** · The later pass draws over the earlier one. Each pass carries its own colors through the crossing, with no need to split this path by hand.
+The **rosette** includes the closing segment in the gradient. Matching the first and last colors hides the seam at the top. The **figure eight** starts at the far right, away from the crossing. The later pass paints over the earlier one.
 
-The comparisons use the same paths, widths, colors and stop offsets in each pair. The [render script](scripts/render-comparisons.py) removes only Power Gradient for the stock rendering, keeping PowerStroke where present. These examples compare the standard linear gradient with the live effect. Inkscape also supports manually constructed mesh gradients.
+The [render script](scripts/render-comparisons.py) uses the same path, width and primary gradient for each stock and live pair. It keeps PowerStroke where present. Stock Inkscape renders the ordinary linear gradient. The patched build adds Power Gradient and, in the ribbon example, the extra gradients.
 
 ## Build and run
 
@@ -51,7 +71,7 @@ Follow the [installation and removal instructions](scripts/fedora/README.md) to 
 
 ### Use a separate development profile
 
-Tested on Fedora 45 x86_64 with Inkscape 1.4.4 installed. The build uses the matching resources in `/usr/share/inkscape`. Install the Inkscape 1.4.4 development dependencies, a C++20 GCC toolchain, CMake, Ninja, Git, curl, tar and xz before building. Required development libraries include GTKmm 3, GLibmm, 2Geom, Boost, GSL, Boehm GC, double-conversion, Potrace, Little CMS, libepoxy, libpng and libxslt.
+Tested on Fedora 45 x86_64 with Inkscape 1.4.4 installed. The build uses the matching resources in `/usr/share/inkscape`. Install the Inkscape 1.4.4 development dependencies, a C++20 GCC toolchain, CMake, Ninja, glib-compile-resources, Git, curl, tar and xz before building. Required development libraries include GTKmm 3, GLibmm, 2Geom, Boost, GSL, Boehm GC, double-conversion, Potrace, Little CMS, libepoxy, libpng and libxslt.
 
 ```sh
 git clone https://github.com/ricperry/PowerGradientLPE.git
@@ -60,21 +80,41 @@ cd PowerGradientLPE
 ./scripts/inkscape.sh
 ```
 
-The build script verifies the [official source archive](https://inkscape.org/release/inkscape-1.4.4/source/archive/xz/dl/) against its published SHA-256, applies the [integration](inkscape-1.4.4.patch) and [mesh export](inkscape-1.4.4-mesh.patch) patches, and copies the [effect sources](src/) into the extracted tree. It builds under `build/` and leaves the system installation untouched. The development configuration disables optimization, translations, Poppler and ImageMagick integration. Set `JOBS` to change the default of six parallel build jobs.
+The build script verifies the [official source archive](https://inkscape.org/release/inkscape-1.4.4/source/archive/xz/dl/) against its published SHA-256, applies the [integration](inkscape-1.4.4.patch), [mesh export](inkscape-1.4.4-mesh.patch), [parallel editor and resource](inkscape-1.4.4-parallel.patch) and [mesh quality](inkscape-1.4.4-quality.patch) patches, and copies the [effect sources](src/) into the extracted tree. It builds under `build/` and leaves the system installation untouched. The development configuration disables optimization, translations, Poppler and ImageMagick integration. Set `JOBS` to change the default of six parallel build jobs.
 
-The launcher uses a separate application ID and preferences directory. With no arguments it opens the first comparison sheet. To open either of the others, run one of the following commands.
+The launcher uses a separate application ID and preferences directory. To open the editable studies shown above, run the following command.
 
 ```sh
-./scripts/inkscape.sh examples/Closed.svg
-./scripts/inkscape.sh examples/FigureEight.svg
+./scripts/inkscape.sh examples/Studio.svg
 ```
 
 ## Apply the effect
 
-1. Select a single open or closed path. In **Fill and Stroke → Stroke paint**, choose a linear gradient. For a variable-width stroke, apply **Power stroke** first and set the linear gradient on its resulting fill.
-2. In **Path → Path Effects**, search for **Power Gradient**. Place it last, immediately after Power stroke when using both.
-3. Choose a direction. Press **G** to add, recolor or reposition stops. The straight gradient handles control stop spacing. The curve determines where those colors appear.
-4. Edit the path with the Node tool. Expand Power stroke to adjust its width handles.
+![Inkscape’s multicolor effect menu with the pink figure-eight Power Gradient icon next to Power stroke.](docs/images/lpe-picker.png)
+
+1. Draw a single open or closed path. For the ribbon, draw a wave with four nodes, apply **Power stroke**, choose **Butt** caps and widen the two bends.
+2. Open **Path → Path Effects** and choose **Power Gradient**. Look for the [figure-eight icon](src/icons/powergradient.svg). Keep this effect last, immediately after Power stroke when using both.
+3. Choose **Mapping**. A linear gradient already on the stroke, or the fill after Power stroke, becomes the first strip. A solid color starts with two matching stops. For other paint types, **Create linear gradient** replaces the paint. Save a copy first if you want to keep a different paint server.
+4. For **Parallel gradients**, enable **Centerline** if desired. On first entry the new strips start with copies of the primary gradient. Changing modes hides the extra strips and preserves their values.
+5. Select a handle, then click the swatch to open Inkscape’s color selector or click the eyedropper and sample the drawing. **Offset %** and **Opacity %** act on the labeled stop. Use the arrows to reach overlapping handles.
+6. Double-click the strip or press **Add** to insert a stop. Drag a handle or enter an offset to move it between its neighbors. **Delete** removes a stop while retaining at least two.
+7. Click the **horizontal mirror** icon above a strip to reverse just that gradient. The button works without selecting a stop first. When the two edges share one strip, reversing it affects both edges. **Copy** then **Paste** duplicates the complete strip, including opacity, into the selected strip on this or another object in the same Inkscape process. The two copies are independent.
+8. Use the Node tool to reshape the path. Expand Power stroke to edit width handles. Use normal Inkscape undo and redo for edits.
+
+![Inkscape 1.4.4 with the ribbon selected. The Path Effects dock shows Power stroke and Power Gradient with the third centerline stop selected at 32%.](docs/images/studio/editor.png)
+
+## SVG storage and editing
+
+Keep a live master as Inkscape SVG. Power Gradient leaves the original curve, width points and effect stack editable. A regular SVG linear gradient on the stroke or PowerStroke fill is the single-mode gradient, the left strip and the fallback when the effect is hidden. Inkscape’s Gradient tool and Fill and Stroke edit this same resource. Only stop offsets determine longitudinal spacing. The straight gradient axis still controls the fallback.
+
+| Attribute on the Power Gradient path effect | Meaning |
+| --- | --- |
+| `mapping` | Existing `along`, `center`, `across`, or `parallel` |
+| `powergradient-center`, `powergradient-right` | Document-local `#id` references to ordinary SVG linear gradients in `<defs>` |
+| `use_center`, `edge_source` | Optional center strip and `independent`, `left` or `right` edge choice |
+| `reverse`, `smooth_shading` | Legacy mapping reversal (read for compatibility) and optional smoothing for parallel gradients |
+
+The extra references protect hidden resources during document cleanup. The patched clipboard transfers them and updates IDs on collisions. Edits in the panel detach shared resources on first change, including after duplication. Inkscape’s own gradient tools retain their usual sharing preferences. Opening the effect or rendering it adds no matching stops. Older builds lack the extra resource handling, so avoid resaving live masters in them.
 
 ## Share as standard SVG
 
@@ -87,11 +127,27 @@ Keep the editable master in Inkscape SVG. On a copy, open the **▼** menu in th
 
 To edit a mesh, double-click the group, select the path inside and choose the **Mesh** tool. Enable stroke handles for an ordinary stroke or fill handles for a PowerStroke outline. Editing the path after flattening no longer recalculates the gradient. Some SVG viewers omit mesh paint, even in a file saved as Plain SVG.
 
-To flatten one path by ID and leave the others live, run the following command from the project root. Use `power-gradient-flatten` in place of `power-gradient-flatten-mesh` for portable SVG.
+### Choose a mesh quality
+
+Open **Power Gradient → Flatten to Mesh** and choose a preset. The choice applies to this conversion only. It leaves live rendering and portable SVG export unchanged.
+
+| Preset | When to choose it | Ribbon patches | Color points | All handles |
+| --- | --- | ---: | ---: | ---: |
+| Compact | Easy manual reshaping. Broad highlights can look more angular. | 14 × 4 | 75 | 559 |
+| **Balanced (default)** | Everyday editing with a close match to the live shading. | 21 × 6 | 154 | 1,216 |
+| Maximum fidelity | Keep the previous dense mesh for close inspection. | 89 × 10 | 990 | 8,308 |
+
+![Three editable ribbon meshes in stock Inkscape. The middle row traces the patch boundaries. The bottom row amplifies differences from the live render by 20 times.](docs/images/studio/mesh-quality.png)
+
+These counts come from the **Three gradients** ribbon in [Studio.svg](examples/Studio.svg) with Smooth shading enabled. Balanced uses about 85% fewer handles than Maximum fidelity on this path. Color points are the shared corners of the mesh patches. Inkscape’s Mesh tool also counts control handles. The middle row traces the exported patch boundaries. The bottom row amplifies the absolute RGB differences from the live stroke by 20×.
+
+Each preset keeps the distinct stop offsets from all active gradients, hard transitions and cap boundaries. Compact and Balanced fit curves and remove intermediate samples when the geometry and color errors are small enough. On a smoothed centerline they also use fewer bands across the stroke. Sharp bends, closely spaced stops and complex width profiles can require more points. Simple gradients can produce the same mesh with all three presets.
+
+The default action `power-gradient-flatten-mesh` uses Balanced. Append `-compact` or `-maximum` to choose another preset. To flatten one path by ID and leave the others live, run the following command from the project root. Use `power-gradient-flatten` in place of `power-gradient-flatten-mesh` for portable SVG.
 
 ```sh
-build/native/bin/inkscape examples/FigureEight.svg \
-  --actions='select-by-id:alongVariable;power-gradient-flatten-mesh' \
+build/native/bin/inkscape examples/Studio.svg \
+  --actions='select-by-id:prism;power-gradient-flatten-mesh' \
   -o build/one-flattened.svg
 ```
 
@@ -101,18 +157,25 @@ The tests use Python 3 with lxml, NumPy, Pillow, PyGObject, Pycairo and librsvg.
 
 ```sh
 python3 tests/verify.py
-python3 scripts/render-comparisons.py
+python3 scripts/render-comparisons.py --studio
+python3 scripts/render-mesh-quality.py --studio
 ```
 
-The suite renders 18 cases, saves and reopens the live SVGs, checks the flattened groups and their references, and compares stock Inkscape and librsvg renders against the live output. It also checks moved stops and reversal on an unevenly divided path. For each sheet, the suite writes `build/*-flat.svg` for portable output and `build/*-mesh.svg` for mesh output. Stock Inkscape renders, saves and reopens the mesh versions. Tests also cover transparency and coincident stops.
+The suite renders 27 examples on four sheets, saves and reopens the live SVGs, checks the flattened groups and their references, and compares stock Inkscape and librsvg renders against the live output. It also checks moved stops and reversal on an unevenly divided path. For each sheet, the suite writes `build/*-flat.svg` for portable output and `build/*-mesh.svg` for mesh output. Stock Inkscape renders, saves and reopens the mesh versions. Tests also check independent stop counts, reversed paths, coincident stops, opacity, centerline smoothing, edge sharing and cleanup with the effect disabled.
+
+The two render commands read the editable studies from [Studio.svg](examples/Studio.svg) and write the comparisons under `docs/images/studio/`. The second command uses the ribbon isolated by the first. The individual SVGs and meshes are in `build/studio/`. The editor and effect picker images are screenshots from the running application.
+
+See the [manual checks](docs/verification.md) for the panel, clipboard, undo and large-document workflow.
 
 ## Implementation and limits
 
-- The LPE keeps the incoming geometry and builds a Cairo mesh from the linear gradient at draw time. The original [Python prototype](Prototype/) generates a saved mesh and requires reapplication after edits.
+- The LPE keeps the incoming geometry and builds a Cairo mesh from the active gradients at draw time.
+- The parallel renderer samples the union of stop offsets along the arc length of an adaptively subdivided spine. It fits cubic patch edges between those mandatory positions. Optional monotone cubic interpolation samples color and opacity more densely near changes of slope. These extra samples stay in memory. Only the open editor keeps a cache of outline intersections.
 - For PowerStroke, the effect uses the input centerline and output outline. At crossings it matches opposite edges using width symmetry, tangent alignment and the previous width. Complex crossings, tight bends, cusps and abrupt width changes can still produce artifacts.
-- Use one continuous path. Unsupported input or excessive complexity falls back to normal paint. Limits include 256 stops, 4,096 sample points per contour and 32,000 grid vertices. Compound paths, markers, non-scaling strokes, arbitrary effect order and direct PDF export are outside the verified cases.
+- Use one continuous path. Unsupported input or excessive complexity falls back to normal paint. Limits include 256 stops per gradient, 4,096 sample points per contour and 32,000 grid vertices before curve fitting. Smooth shading uses more samples and can reach this limit sooner. Compound paths, markers, non-scaling strokes, arbitrary effect order and direct PDF export are outside the verified cases.
 - **Flatten to Mesh** fits curved patch edges to the live samples. Rows advance along the path to preserve crossing order. Very tight curves can still need many mesh handles.
 - **Flatten to Portable SVG** approximates the mesh with overlapping strips. Files can contain hundreds of paths per stroke. Tight bends, crossing boundaries and transparent stops can differ from the live rendering. Check the copy at the intended output size.
+- On Fedora with Cairo 1.18.6, switching Inkscape’s **Use dithering** changed pixels in a plain linear gradient export. The same switch produced identical Power Gradient mesh pixels. Smooth shading addresses highlight shape and cannot eliminate all 8-bit color banding.
 - UI checks used a private headless Sway session on Wayland. Physical input and GNOME/Mutter remain unverified.
 
 The native C++ effect and the Inkscape source files modified by the patch carry the [GNU GPL version 2](LICENSES/GPL-2.0.txt) or later.

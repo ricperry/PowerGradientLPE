@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="-2 -2 20 20">
+  <!-- GTK maps warning to the PowerStroke accent and ordinary paths to
+       the foreground. Fade the accent over that foreground on the return. -->
+  <defs>
+    <linearGradient id="fade" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="white" stop-opacity=".04"/>
+      <stop offset="1" stop-color="white" stop-opacity=".85"/>
+    </linearGradient>
+    <mask id="return">
+      <rect width="16" height="16" fill="url(#fade)"/>
+    </mask>
+  </defs>
+  <path class="warning" fill="#ff1990" d="M1.46 1.4C5.73-2.72 7.7 2.08 8.98 7.82C10.1 13.64 11.02 15 13.13 13.16L14.54 14.6C10.27 18.72 8.3 13.92 7.02 8.18C5.9 2.36 4.98 1 2.87 2.84Z"/>
+  <path fill="#2e3436" d="M14.54 14.6C18.68 10.27 13.92 8.3 8.18 7.02C2.08 5.9 1 4.98 2.87 2.84L1.46 1.4C-2.68 5.73 2.08 7.7 7.82 8.98C13.64 10.1 15 11.02 13.13 13.16Z"/>
+  <path class="warning" mask="url(#return)" fill="#ff1990" d="M14.54 14.6C18.68 10.27 13.92 8.3 8.18 7.02C2.08 5.9 1 4.98 2.87 2.84L1.46 1.4C-2.68 5.73 2.08 7.7 7.82 8.98C13.64 10.1 15 11.02 13.13 13.16Z"/>
+  <path fill="#2e3436" fill-rule="evenodd" d="M2.5 2.5H5.5V4.86L11.04 10.4A1.64 1.64 0 1 1 10.4 11.04L4.86 5.5H2.5Z
+    M3.32 3.32H4.68V4.68H3.32Z M12.68 11.84A.84.84 0 1 1 11 11.84A.84.84 0 1 1 12.68 11.84Z"/>
+</svg>

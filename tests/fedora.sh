@@ -26,9 +26,11 @@ sha256sum -c "$testdir/profile"
 if "$manager" install; then exit 1; fi
 "$app" status
 "$app" run --action-list | sort >"$testdir/new"
-diff -u "$testdir/stock" <(grep -Ev '^power-gradient-flatten(-mesh)?:' "$testdir/new")
+diff -u "$testdir/stock" <(grep -Ev '^power-gradient-flatten(-mesh(-compact|-maximum)?)?:' "$testdir/new")
 grep '^power-gradient-flatten:' "$testdir/new"
-grep '^power-gradient-flatten-mesh:' "$testdir/new"
+for suffix in '' -compact -maximum; do
+    grep "^power-gradient-flatten-mesh$suffix:" "$testdir/new"
+done
 for arg in --user-data-directory --system-data-directory; do
     test "$(/usr/bin/inkscape "$arg")" = "$("$app" run "$arg")"
 done
@@ -50,6 +52,8 @@ import verify as v
 v.OUT = Path(sys.argv[1])
 v.NATIVE = v.OUT / "inkscape"
 v.uneven_stops()
+v.mesh_quality()
+v.parallel_gradients()
 v.verify("FigureEight", v.closed(True))
 v.verify("Closed", v.closed())
 v.verify("PowerGradient", v.examples())

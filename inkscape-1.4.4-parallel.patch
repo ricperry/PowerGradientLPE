@@ -1,0 +1,68 @@
+--- a/src/live_effects/CMakeLists.txt
++++ b/src/live_effects/CMakeLists.txt
+@@ -44,6 +44,8 @@
+ 	lpe-powermask.cpp
+ 	lpe-powerstroke.cpp
+ 	lpe-powergradient.cpp
++	powergradient-editor.cpp
++	powergradient-icons.c
+ 	lpe-pts2ellipse.cpp
+ 	lpe-recursiveskeleton.cpp
+ 	lpe-rough-hatches.cpp
+--- a/src/id-clash.cpp
++++ b/src/id-clash.cpp
+@@ -57,6 +57,8 @@
+                                       "inkscape:connection-start-point",
+                                       "inkscape:href",
+                                       "inkscape:path-effect",
++                                      "powergradient-center",
++                                      "powergradient-right",
+                                       "inkscape:perspectiveID",
+                                       "inkscape:linked-fill",
+                                       "inkscape:tiled-clone-of",
+--- a/src/ui/clipboard.cpp
++++ b/src/ui/clipboard.cpp
+@@ -1297,7 +1297,17 @@
+             for (auto &lperef : path_effect_list) {
+                 LivePathEffectObject *lpeobj = lperef->lpeobject;
+                 if (lpeobj) {
+-                  _copyNode(lpeobj->getRepr(), _doc, _defs);
++                  auto repr = lpeobj->getRepr();
++                  // Include even an inactive center or a temporarily hidden parallel ramp.
++                  for (auto key : {"powergradient-center", "powergradient-right"}) {
++                      auto href = repr->attribute(key);
++                      if (href && *href == '#') {
++                          if (auto gradient = cast<SPLinearGradient>(lpeobj->document->getObjectById(href + 1))) {
++                              _copyGradient(gradient);
++                          }
++                      }
++                  }
++                  _copyNode(repr, _doc, _defs);
+                 }
+             }
+         }
+--- a/src/live_effects/effect.cpp
++++ b/src/live_effects/effect.cpp
+@@ -696,7 +696,7 @@
+         POWERGRADIENT,
+         NC_("path effect", "Power Gradient"),
+         "powergradient",
+-        "powerstroke",
++        "powergradient",
+         N_("Follow a stroke with its linear gradient. Place after Power stroke for variable widths."),
+         LPECategory::EditTools,
+         true, false, false, false, false, false
+--- a/src/ui/dialog/livepatheffect-editor.cpp
++++ b/src/ui/dialog/livepatheffect-editor.cpp
+@@ -161,6 +161,11 @@
+     _LPESelectionInfo(get_widget<Gtk::Label>(_builder, "LPESelectionInfo")),
+     converter(Inkscape::LivePathEffect::LPETypeConverter)
+ {
++    static bool const icons_ready = [] {
++        gtk_icon_theme_add_resource_path(gtk_icon_theme_get_default(), "/org/inkscape/powergradient");
++        return true;
++    }();
++    (void)icons_ready;
+     _LPEContainer.signal_map().connect(sigc::mem_fun(*this, &LivePathEffectEditor::map_handler) );
+ 
+     Controller::add_click(_LPEContainer, [this](Gtk::GestureMultiPress const &, int, double, double)
