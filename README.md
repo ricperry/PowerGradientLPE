@@ -1,5 +1,9 @@
 # Power Gradient for Inkscape
 
+> **[Download Power Gradient v0.1.0 for Fedora 45 x86_64](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz)**<br>
+> **No compilation or administrator access required.** Requires Fedora’s `inkscape` and `inkscape-libs` RPMs at `1.4.4-5.fc45`.<br>
+> [Installation instructions](#install-on-fedora-45) · [Release notes](https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.1.0) · [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.0/SHA256SUMS)
+
 Power Gradient is a Live Path Effect that lets a gradient follow a stroke around bends, through crossings and across changes in width. Edit the stops in **Path Effects**, then reshape the path or drag a PowerStroke width handle. The shading follows the edit.
 
 | Stock Inkscape 1.4.4 · Linear gradient | Power Gradient · Along the path |
@@ -11,7 +15,7 @@ Follow the **loop** from yellow to turquoise. A horizontal gradient assigns the 
 
 The **gold band** uses a PowerStroke with two stops at 41% and another pair at 59%. The coincident stops give the band sharp borders. Move either pair and the border stays perpendicular to the curve.
 
-[Open the nine editable studies](examples/Studio.svg) in the [patched Inkscape 1.4.4 build](#build-and-run). To share your work with someone using stock Inkscape or a browser, [flatten a copy](#share-as-standard-svg).
+[Open the nine editable studies](examples/Studio.svg) after [installing Power Gradient](#install-on-fedora-45). To share your work with someone using stock Inkscape or a browser, [flatten a copy](#share-as-standard-svg).
 
 > **To the Inkscape maintainers**
 >
@@ -54,11 +58,41 @@ The **rosette** includes the closing segment in the gradient. Matching the first
 
 The [render script](scripts/render-comparisons.py) uses the same path, width and primary gradient for each stock and live pair. It keeps PowerStroke where present. Stock Inkscape renders the ordinary linear gradient. The patched build adds Power Gradient and, in the ribbon example, the extra gradients.
 
-## Build and run
+## Install on Fedora 45
 
-### Use your existing Fedora profile
+The prebuilt package adds a private library and a GNOME launcher for your account. It keeps your preferences, extensions and recent files. You can skip the source build entirely.
 
-On Fedora 45 x86_64 with Inkscape and inkscape-libs 1.4.4-5.fc45, the [private library package](scripts/fedora/README.md) keeps the installed executable, preferences, extensions and recent files. The installer adds a per-user GNOME launcher with the same desktop ID. SVG files already associated with Inkscape use that launcher. Direct calls to `/usr/bin/inkscape` keep using Fedora’s library.
+**1. Check your Inkscape installation.** Run `rpm -q inkscape inkscape-libs`. Both lines must match exactly.
+
+```text
+inkscape-1.4.4-5.fc45.x86_64
+inkscape-libs-1.4.4-5.fc45.x86_64
+```
+
+This package only works with those Fedora RPMs. Flatpak, Snap and AppImage installations are unsupported.
+
+**2. Download and verify.** Save the [Fedora archive](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz) and [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.0/SHA256SUMS) in the same folder. Open a terminal there and run the following command.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+**3. Install for your account.** Continue only if the archive shows `PowerGradient-1.4.4-5.fc45.x86_64.tar.xz: OK`. Save your work, quit all Inkscape windows and run these commands without `sudo`.
+
+```sh
+tar -xf PowerGradient-1.4.4-5.fc45.x86_64.tar.xz &&
+cd PowerGradient-1.4.4-5.fc45.x86_64 &&
+./power-gradient status &&
+./power-gradient install
+```
+
+**4. Try it.** Open Inkscape from the GNOME application menu. Open a copy of the included **Studio.svg**, select the center ribbon and choose **Path → Path Effects**. Expand **Power Gradient** and drag the white centerline stop.
+
+SVG files already associated with Inkscape use the updated launcher. Running `/usr/bin/inkscape` directly opens stock Inkscape. The launcher also falls back to stock Inkscape if a Fedora update breaks compatibility. Check that Power Gradient is active before saving a live master. See [updates and removal](scripts/fedora/README.md#updates-and-removal).
+
+## Build from source (optional)
+
+### Build the Fedora package
 
 With the Fedora build dependencies installed, build the local package and test it in a disposable profile.
 
@@ -67,7 +101,7 @@ With the Fedora build dependencies installed, build the local package and test i
 ./tests/fedora.sh
 ```
 
-Follow the [installation and removal instructions](scripts/fedora/README.md) to enable it. If an update breaks compatibility, the launcher falls back to stock Inkscape. Check the Power Gradient row before saving a live master.
+Follow the [installation and removal instructions](scripts/fedora/README.md) to enable it.
 
 ### Use a separate development profile
 
