@@ -17,6 +17,9 @@ if ! applied inkscape-1.4.4-quality.patch; then
     fi
     git apply --directory="$src" inkscape-1.4.4-quality.patch
 fi
+if ! applied inkscape-1.4.4-opacity.patch; then
+    git apply --directory="$src" inkscape-1.4.4-opacity.patch
+fi
 for file in src/lpe-powergradient.{cpp,h} src/powergradient-editor.cpp; do
     dest="$src/src/live_effects/${file##*/}"
     cmp -s "$file" "$dest" || cp "$file" "$dest"

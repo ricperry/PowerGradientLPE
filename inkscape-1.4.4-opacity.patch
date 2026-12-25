@@ -1,0 +1,94 @@
+--- a/src/live_effects/fill-conversion.h
++++ b/src/live_effects/fill-conversion.h
+@@ -26,5 +26,5 @@
+  * old shape.
+  */
+-void lpe_shape_convert_stroke_and_fill(SPShape *shape);
++void lpe_shape_convert_stroke_and_fill(SPShape *shape, bool transfer_opacity = false);
+
+ /**
+@@ -34,5 +34,5 @@
+  * above function.
+  */
+-void lpe_shape_revert_stroke_and_fill(SPShape *shape, double width);
++void lpe_shape_revert_stroke_and_fill(SPShape *shape, double width, bool transfer_opacity = false);
+
+ } // namespace Inkscape::LivePathEffect
+--- a/src/live_effects/fill-conversion.cpp
++++ b/src/live_effects/fill-conversion.cpp
+@@ -155,5 +155,5 @@
+ namespace Inkscape::LivePathEffect {
+
+-void lpe_shape_convert_stroke_and_fill(SPShape *shape)
++void lpe_shape_convert_stroke_and_fill(SPShape *shape, bool transfer_opacity)
+ {
+     if (has_fill(shape)) {
+@@ -167,4 +167,7 @@
+         }
+
++        if (transfer_opacity) {
++            sp_repr_css_set_property_double(fill_css, "fill-opacity", SP_SCALE24_TO_FLOAT(shape->style->fill_opacity.value));
++        }
+         sp_desktop_apply_css_recursive(linked, fill_css, true);
+         sp_repr_css_attr_unref(fill_css);
+@@ -178,4 +181,10 @@
+         } else {
+             convert_stroke_server(stroke_css, shape);
++        }
++        // PowerStroke paints the outline as a fill. Its former fill-opacity
++        // can be arbitrary even on a path with fill:none. Move only paint
++        // opacity here, leaving object opacity and gradient stops intact.
++        if (transfer_opacity) {
++            sp_repr_css_set_property_double(stroke_css, "fill-opacity", SP_SCALE24_TO_FLOAT(shape->style->stroke_opacity.value));
+         }
+     }
+@@ -187,5 +196,5 @@
+ }
+
+-void lpe_shape_revert_stroke_and_fill(SPShape *shape, double width)
++void lpe_shape_revert_stroke_and_fill(SPShape *shape, double width, bool transfer_opacity)
+ {
+     // width is in pixels, if use in a LPE with other units convert before use
+@@ -199,4 +208,7 @@
+             revert_stroke_server(css, shape);
+         }
++        if (transfer_opacity) {
++            sp_repr_css_set_property_double(css, "stroke-opacity", SP_SCALE24_TO_FLOAT(shape->style->fill_opacity.value));
++        }
+     }
+
+@@ -208,4 +220,7 @@
+         }
+
++        if (transfer_opacity) {
++            sp_repr_css_set_property_double(css, "fill-opacity", SP_SCALE24_TO_FLOAT(linked->style->fill_opacity.value));
++        }
+         linked->deleteObject();
+     } else {
+--- a/src/live_effects/lpe-powerstroke.cpp
++++ b/src/live_effects/lpe-powerstroke.cpp
+@@ -210,5 +210,5 @@
+ void LPEPowerStroke::applyStyle(SPLPEItem *lpeitem)
+ {
+-    lpe_shape_convert_stroke_and_fill(cast<SPShape>(lpeitem));
++    lpe_shape_convert_stroke_and_fill(cast<SPShape>(lpeitem), /*transfer_opacity=*/true);
+ }
+
+@@ -266,5 +266,5 @@
+     if (shape && !keep_paths) {
+         // medial width give half
+-        lpe_shape_revert_stroke_and_fill(shape, offset_points.median_width() * 2);
++        lpe_shape_revert_stroke_and_fill(shape, offset_points.median_width() * 2, /*transfer_opacity=*/true);
+     }
+ }
+--- a/src/ui/tools/freehand-base.cpp
++++ b/src/ui/tools/freehand-base.cpp
+@@ -160,4 +160,8 @@
+     SPCSSAttr *css = sp_repr_css_attr_new();
+     if (obj->style) {
++        // The pressure pencil converts the stroke before applying PowerStroke.
++        if (obj->style->stroke.isPaintserver() || obj->style->stroke.isColor()) {
++            sp_repr_css_set_property_double(css, "fill-opacity", SP_SCALE24_TO_FLOAT(obj->style->stroke_opacity.value));
++        }
+         if (obj->style->stroke.isPaintserver()) {
+             SPPaintServer *server = obj->style->getStrokePaintServer();

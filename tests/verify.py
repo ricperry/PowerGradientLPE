@@ -12,7 +12,7 @@ from PIL import Image
 
 from examples import ROOT, SVG, INK, examples
 from closed import closed
-from parallel import add_ramp, parallel
+from parallel import add_ramp, parallel, tuft
 
 gi.require_version("Rsvg", "2.0")
 from gi.repository import Rsvg
@@ -123,6 +123,34 @@ def flatten_mesh(svg, ids, variable=(), quality="balanced"):
     run(NATIVE, svg, "--actions=" + actions, "--export-plain-svg", "-o", mesh)
     grouped(mesh, ids, mesh=True, variable=variable)
     return mesh
+
+
+def powerstroke_opacity():
+    """A PowerStroke's painted outline and its inactive stroke can have different alpha."""
+    root = ET.Element(SVG+"svg", nsmap={None: SVG[1:-1], "inkscape": INK[1:-1]},
+                      width="400", height="160")
+    path = tuft(ET.SubElement(root, SVG+"defs"), root, "probe", "along",
+                d="M40,80 H360", width=".2,24 | .5,24 | .8,24")
+    path.set("style", path.get("style") + ";fill-opacity:0.6;stroke-opacity:0.13;opacity:0.5")
+    source = OUT / "powerstroke-opacity.svg"
+    ET.ElementTree(root).write(source)
+    mesh = flatten_mesh(source, ["probe"], {"probe"})
+    for binary, svg in ((NATIVE, source), (STOCK, mesh)):
+        png = svg.with_suffix(".png")
+        run(binary, svg, "-o", png)
+        with Image.open(png) as image:
+            alpha = image.convert("RGBA").getpixel((200, 80))[3]
+            assert abs(alpha - 255 * .6 * .5) <= 1, (svg, alpha)
+
+    restored = OUT / "powerstroke-restored.svg"
+    run(NATIVE, source, "--actions=select-by-id:probe;remove-path-effect", "-o", restored)
+    line = ET.parse(restored).find(".//*[@id='probe']")
+    assert INK+"path-effect" not in line.attrib
+    style = dict(pair.split(":", 1) for pair in line.get("style").split(";") if pair)
+    assert style["stroke"] == "url(#probeLeft)", style
+    assert abs(float(style["stroke-opacity"]) - .6) < 1e-6, style
+    assert abs(float(style["opacity"]) - .5) < 1e-6, style
+    print("PowerStroke paint and object opacity preserved through mesh export and effect removal")
 
 
 def mesh_quality():
@@ -389,6 +417,7 @@ if __name__ == "__main__":
         print(binary, version)
         assert "1.4.4" in version
     uneven_stops()
+    powerstroke_opacity()
     mesh_quality()
     parallel_gradients()
     verify("FigureEight", closed(True))

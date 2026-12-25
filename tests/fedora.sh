@@ -52,6 +52,7 @@ import verify as v
 v.OUT = Path(sys.argv[1])
 v.NATIVE = v.OUT / "inkscape"
 v.uneven_stops()
+v.powerstroke_opacity()
 v.mesh_quality()
 v.parallel_gradients()
 v.verify("FigureEight", v.closed(True))

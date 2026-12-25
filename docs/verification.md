@@ -14,6 +14,15 @@ These steps use the [synthetic test sheet](../examples/Parallel.svg) and a fresh
 6. Flatten a copy to mesh using the dropdown in the Power Gradient row. Expect a group containing a path and an editable mesh. Undo and redo the conversion. Also check the portable option in stock Inkscape. The automated checks use Plain SVG to exclude unused live definitions.
 7. Check the icon next to Power stroke in both color and symbolic themes. Check that the editor fits in a narrow sidebar and remains usable with three strips.
 
+## PowerStroke opacity
+
+1. Start with a path styled `fill:none;fill-opacity:0.35;stroke:#db3030;stroke-width:62;stroke-opacity:1`. Verify the inactive fill still has that opacity in the XML Editor.
+2. Apply Power stroke, then Power Gradient. Sample two different colors with the panel eyedropper, including one from a translucent object. Save and reopen. Both stops and the painted outline should remain fully opaque. The outline uses the original stroke opacity as its new fill opacity.
+3. Repeat with a gradient stroke at 60%, a visible fill at 17% and object opacity at 50%. Check the linked fill for 17% and the outline for 60%. Away from the linked fill, an opaque stop should render at 30% alpha. Remove the effects and check the original stroke, fill and object opacity independently.
+4. Open a previously saved PowerStroke with 35% fill opacity. It should still render at 35%. With the Selector, right-click the **Fill** swatch in the bottom status bar and choose **Make Fill Opaque**. Save and check that only the paint opacity changed, with the same gradient reference and stop values.
+
+The automated test in `tests/verify.py` starts from an existing live stack. It checks rendered alpha in the live and mesh versions, then checks the stroke and object opacity after effect removal. Use the steps above to exercise creation and the eyedropper in the editor.
+
 ## Mesh quality
 
 The [README comparison](images/studio/mesh-quality.png) uses the Studio ribbon. The measurements below use sample 7 from the synthetic test sheet. Run `python3 scripts/render-mesh-quality.py` to reproduce those measurements. It writes the live SVG, all three grouped meshes, stock resaves and individual renders under `build/mesh-quality/`. Use stock Inkscape 1.4.4 to inspect the mesh files.

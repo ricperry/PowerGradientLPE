@@ -1,8 +1,8 @@
 # Power Gradient for Inkscape
 
-> **[Download Power Gradient v0.1.0 for Fedora 45 x86_64](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz)**<br>
+> **[Download Power Gradient v0.1.1 for Fedora 45 x86_64](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.1/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz)**<br>
 > **No compilation or administrator access required.** Requires Fedora’s `inkscape` and `inkscape-libs` RPMs at `1.4.4-5.fc45`.<br>
-> [Installation instructions](#install-on-fedora-45) · [Release notes](https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.1.0) · [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.0/SHA256SUMS)
+> [Installation instructions](#install-on-fedora-45) · [Release notes](https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.1.1) · [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.1/SHA256SUMS)
 
 Power Gradient is a Live Path Effect that lets a gradient follow a stroke around bends, through crossings and across changes in width. Edit the stops in **Path Effects**, then reshape the path or drag a PowerStroke width handle. The shading follows the edit.
 
@@ -71,7 +71,7 @@ inkscape-libs-1.4.4-5.fc45.x86_64
 
 This package only works with those Fedora RPMs. Flatpak, Snap and AppImage installations are unsupported.
 
-**2. Download and verify.** Save the [Fedora archive](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz) and [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.0/SHA256SUMS) in the same folder. Open a terminal there and run the following command.
+**2. Download and verify.** Save the [Fedora archive](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.1/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz) and [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.1/SHA256SUMS) in a new, empty folder. Open a terminal there and run the following command.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -82,7 +82,18 @@ sha256sum --check --ignore-missing SHA256SUMS
 ```sh
 tar -xf PowerGradient-1.4.4-5.fc45.x86_64.tar.xz &&
 cd PowerGradient-1.4.4-5.fc45.x86_64 &&
-./power-gradient status &&
+./power-gradient status
+```
+
+If the compatibility check passes, **existing Power Gradient users** should remove the previous private installation first. This keeps your preferences and recent files. Skip this command for a first install.
+
+```sh
+~/.local/lib/inkscape-power-gradient/power-gradient remove
+```
+
+Install from the new package directory.
+
+```sh
 ./power-gradient install
 ```
 
@@ -114,7 +125,7 @@ cd PowerGradientLPE
 ./scripts/inkscape.sh
 ```
 
-The build script verifies the [official source archive](https://inkscape.org/release/inkscape-1.4.4/source/archive/xz/dl/) against its published SHA-256, applies the [integration](inkscape-1.4.4.patch), [mesh export](inkscape-1.4.4-mesh.patch), [parallel editor and resource](inkscape-1.4.4-parallel.patch) and [mesh quality](inkscape-1.4.4-quality.patch) patches, and copies the [effect sources](src/) into the extracted tree. It builds under `build/` and leaves the system installation untouched. The development configuration disables optimization, translations, Poppler and ImageMagick integration. Set `JOBS` to change the default of six parallel build jobs.
+The build script verifies the [official source archive](https://inkscape.org/release/inkscape-1.4.4/source/archive/xz/dl/) against its published SHA-256, applies the [integration](inkscape-1.4.4.patch), [mesh export](inkscape-1.4.4-mesh.patch), [parallel editor and resource](inkscape-1.4.4-parallel.patch), [mesh quality](inkscape-1.4.4-quality.patch) and [PowerStroke opacity](inkscape-1.4.4-opacity.patch) patches, and copies the [effect sources](src/) into the extracted tree. It builds under `build/` and leaves the system installation untouched. The development configuration disables optimization, translations, Poppler and ImageMagick integration. Set `JOBS` to change the default of six parallel build jobs.
 
 The launcher uses a separate application ID and preferences directory. To open the editable studies shown above, run the following command.
 
@@ -136,6 +147,8 @@ The launcher uses a separate application ID and preferences directory. To open t
 8. Use the Node tool to reshape the path. Expand Power stroke to edit width handles. Use normal Inkscape undo and redo for edits.
 
 ![Inkscape 1.4.4 with the ribbon selected. The Path Effects dock shows Power stroke and Power Gradient with the third centerline stop selected at 32%.](docs/images/studio/editor.png)
+
+**If a PowerStroke looks faded with every stop at 100%**, check its fill opacity. Earlier builds could carry over a hidden fill opacity when converting a stroke to an outline. To restore full fill opacity, select the affected path with the Selector, right-click the **Fill** swatch at the bottom left and choose **Make Fill Opaque**. This preserves the gradient stops and object opacity. The v0.1.1 fix applies to new PowerStrokes and leaves existing artwork unchanged.
 
 ## SVG storage and editing
 
