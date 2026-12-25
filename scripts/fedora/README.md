@@ -2,18 +2,33 @@
 
 This local patch is tied to Fedora’s x86_64 packages for Inkscape and inkscape-libs 1.4.4-5.fc45. It uses /usr/bin/inkscape, the stock application ID, your usual preferences, extensions and recent files. The library is private to the launcher. There is no system installation or separate profile.
 
-## Install
+## Install or upgrade
 
-Quit all Inkscape windows. From the extracted package directory, run these commands as your regular user.
+Run `rpm -q inkscape inkscape-libs`. This package requires both `inkscape-1.4.4-5.fc45.x86_64` and `inkscape-libs-1.4.4-5.fc45.x86_64`. Download the binary archive and SHA256SUMS from the same release into an empty folder. Run `sha256sum --check --ignore-missing SHA256SUMS` there and confirm the binary archive reports OK before extracting it.
+
+Save your work and quit all Inkscape windows. From the newly extracted package directory, check compatibility as your regular user.
 
 ```sh
 ./power-gradient status
+```
+
+**Upgrades only.** After the new package passes, remove the previous installation. Your settings and recent files stay in place.
+
+```sh
+~/.local/lib/inkscape-power-gradient/power-gradient remove
+```
+
+For a first install or after removal, run the new installer from the extracted folder without sudo.
+
+```sh
 ./power-gradient install
 ```
 
 Open Inkscape from GNOME or open an SVG associated with Inkscape. Select a path, open **Path → Path Effects** and search for **Power Gradient**. For a variable width path, add Power Gradient immediately after Power stroke. A solid color starts with two matching stops. The editor uses the existing stroke gradient or the PowerStroke fill gradient when available.
 
 Choose **Parallel gradients** for separate left and right shading. Turn on **Centerline** for a third strip and an option to use either edge on both sides. **Smooth shading** rounds highlights. Double-click a strip to add a stop, drag a handle to move it, and click the color swatch or eyedropper to recolor it. The previous and next arrows can select coincident stops. Click the horizontal mirror above a strip to reverse that gradient. **Copy** and **Paste** transfer the whole active gradient between strips.
+
+For up to five strips, enable **Centerline** and expand **Strip positions** to add **Inner left** and **Inner right**. Press **G** and click a dashed guide to edit that strip. Drag its stops along the blue curve. Use **Power Gradient presets & checks** in Path Effects to reuse a treatment or find paths using fallback paint. Keep live originals in this version when using the new features.
 
 The installer creates ~/.local/lib/inkscape-power-gradient and a per-user org.inkscape.Inkscape.desktop under the applications directory in XDG_DATA_HOME (normally ~/.local/share). It refuses to overwrite an existing override. The command below launches the patched version from a terminal.
 

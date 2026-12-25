@@ -1,12 +1,12 @@
 # Power Gradient for Inkscape
 
-> **[Download Power Gradient v0.1.1 for Fedora 45 x86_64](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.1/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz)**<br>
+> **[Download Power Gradient v0.2.0 for Fedora 45 x86_64](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.2.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz)**<br>
 > **No compilation or administrator access required.** Requires Fedora’s `inkscape` and `inkscape-libs` RPMs at `1.4.4-5.fc45`.<br>
-> [Installation instructions](#install-on-fedora-45) · [Release notes](https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.1.1) · [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.1/SHA256SUMS)
+> [Installation instructions](#install-on-fedora-45) · [Release notes](https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.2.0) · [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.2.0/SHA256SUMS)
 
-**New on main** · [Build from source](#build-from-source-optional) for curved canvas guides, movable highlights, up to five gradient strips, document presets, diagnostics and the tapered-end fix. The Fedora v0.1.1 download predates these changes.
+**New in v0.2.0** · [Edit up to five gradients on the canvas](#edit-stops-on-the-canvas), [move highlights across a stroke](#move-a-reflection-across-a-stroke) and [reuse shading presets](#reuse-a-treatment). The Fedora download includes the new controls, drawing diagnostics and a fix for gradients disappearing at tapered ends.
 
-Power Gradient is a Live Path Effect that lets a gradient follow a stroke around bends, through crossings and across changes in width. Edit the stops in **Path Effects**, then reshape the path or drag a PowerStroke width handle. The shading follows the edit.
+Power Gradient is a Live Path Effect that lets a gradient follow a stroke around bends, through crossings and across changes in width. Edit the stops in **Path Effects** or with the **Gradient tool** (G), then reshape the path or drag a PowerStroke width handle. The shading follows the edit.
 
 | Stock Inkscape 1.4.4 · Linear gradient | Power Gradient · Along the path |
 | --- | --- |
@@ -73,7 +73,7 @@ inkscape-libs-1.4.4-5.fc45.x86_64
 
 This package only works with those Fedora RPMs. Flatpak, Snap and AppImage installations are unsupported.
 
-**2. Download and verify.** Save the [Fedora archive](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.1/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz) and [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.1.1/SHA256SUMS) in a new, empty folder. Open a terminal there and run the following command.
+**2. Download and verify.** The archive name is the same as in earlier releases. Save the [Fedora archive](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.2.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz) and [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.2.0/SHA256SUMS) from **v0.2.0** in a new, empty folder. Open a terminal there and run the following command.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -87,19 +87,21 @@ cd PowerGradient-1.4.4-5.fc45.x86_64 &&
 ./power-gradient status
 ```
 
-If the compatibility check passes, **existing Power Gradient users** should remove the previous private installation first. This keeps your preferences and recent files. Skip this command for a first install.
+**Upgrading from v0.1.0 or v0.1.1?** Once the new package passes the check, remove the old installation with the command below. This keeps your preferences and recent files. Skip this command for a first install.
 
 ```sh
 ~/.local/lib/inkscape-power-gradient/power-gradient remove
 ```
 
-Install from the new package directory.
+Install from the new package directory. If the installer reports an existing launcher, keep that file and check which application created it before proceeding.
 
 ```sh
 ./power-gradient install
 ```
 
-**4. Try it.** Open Inkscape from the GNOME application menu. Open a copy of the included **Studio.svg**, select the center ribbon and choose **Path → Path Effects**. Expand **Power Gradient** and drag the white centerline stop.
+**4. Try it.** Launch Inkscape from GNOME and open a copy of **Ribbons.svg** from the extracted folder. Select the gold ribbon at the bottom left, press **G** and click a dashed guide. Drag a stop along the blue curve. Open **Path → Path Effects** to edit the selected strip. The archive also includes **Studio.svg** with nine more examples.
+
+Keep an editable master in Inkscape SVG. Older builds do not understand the extra strips, positions or preset links. [Flatten a copy](#share-as-standard-svg) before sharing with someone using another version.
 
 SVG files already associated with Inkscape use the updated launcher. Running `/usr/bin/inkscape` directly opens stock Inkscape. The launcher also falls back to stock Inkscape if a Fedora update breaks compatibility. Check that Power Gradient is active before saving a live master. See [updates and removal](scripts/fedora/README.md#updates-and-removal).
 
@@ -154,7 +156,7 @@ The launcher uses a separate application ID and preferences directory. To open t
 
 ### Edit stops on the canvas
 
-Open [Ribbons.svg](examples/Ribbons.svg) in the [source build](#build-from-source-optional). Select the gold ribbon, press **G** for the Gradient tool and open **Path → Path Effects**. The solid blue guide shows the active strip. Dashed guides show the other strips.
+Open [Ribbons.svg](examples/Ribbons.svg), included in the Fedora download. Select the gold ribbon, press **G** for the Gradient tool and open **Path → Path Effects**. The solid blue guide shows the active strip. Dashed guides show the other strips.
 
 ![The Gradient tool follows the gold ribbon. The second stop on Inner right is selected on the canvas and in Path Effects.](docs/images/studio/guides.png)
 
@@ -167,7 +169,7 @@ The Node tool can also show the guides with gradient editing enabled. Hide Power
 
 ### Move a reflection across a stroke
 
-Use [Ribbons.svg](examples/Ribbons.svg) with the source build and open **Path → Path Effects**.
+With [Ribbons.svg](examples/Ribbons.svg) open, choose **Path → Path Effects**.
 
 ![The blue highlight travels across a curved stroke and a tapered feather. Two gold examples use five longitudinal strips.](docs/images/studio/ribbons.png)
 
