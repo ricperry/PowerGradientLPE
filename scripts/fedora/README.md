@@ -46,6 +46,24 @@ For your own paths, expand **Power Gradient presets & checks**, choose **Materia
 
 Open **Unfolded editor…** on a Parallel effect to move stops and strip positions in a separate window. Select another path to keep editing there. Enable **High-quality rendering** before exporting a PNG from the GUI. This setting applies to all documents in that instance. Independent headless exports use high quality automatically.
 
+## Export a copy
+
+Use **File → Export** (Ctrl+Shift+E). Choose **Document** for the whole drawing or **Page** for the page boundary. Select the format in the dropdown, check the filename and click **Export**. The same conversion runs for selection and batch exports. No objects need to be selected for a document export.
+
+**Keep using Ctrl+S to save your live Inkscape SVG.** Conversion runs only in the Export dialog. Save As, Save a Copy and command-line output retain their existing behavior. Saving directly as Plain SVG can discard live effects.
+
+| Destination | Export format | What the recipient gets |
+| --- | --- | --- |
+| Browser or SVG viewer | **Plain SVG** | Each visible Power Gradient becomes a group of clipped paths and linear gradients. Existing mesh-painted shapes become embedded transparent PNGs. |
+| Stock Inkscape | **Inkscape SVG** | A Balanced mesh per Power Gradient with the original object ID on the enclosing group. Existing meshes stay editable. |
+| Print or layout | **PDF, PS, EPS** | Only affected objects are rasterized at the format’s rasterization resolution. Other text and vectors continue through the normal exporter. PDF supports transparency. PostScript can flatten it. |
+| Pixel output | **PNG, JPEG, TIFF, WebP** | Inkscape renders the artwork at the chosen dimensions. Enable **High-quality rendering** for the final render. Use PNG for transparency. |
+| Windows metafiles | **EMF, WMF** | One rasterized page composited over white to avoid opaque rectangles around transparent objects. |
+
+When available, compressed Plain and Inkscape SVG (**SVGZ**) use the corresponding SVG conversion. Third-party extensions must support embedded images to use the bitmap fallback. Geometry-only outputs such as DXF and HPGL cannot preserve gradient shading. Large raster conversions are limited to 64 million pixels and 32,767 pixels per side per surface.
+
+The exporter works on a copy and refuses the master’s filename, including links to the master. When the suggested SVG name would collide, it adds `-plain` or `-mesh`. Hidden Power Gradients keep their ordinary paint. If a live effect cannot be converted, use **Find & select fallbacks** and repair the indicated path before exporting again.
+
 ## Updates and removal
 
 Run the following check after Fedora updates.

@@ -56,7 +56,15 @@ def grouped(svg, ids, *, mesh=False, variable=()):
             assert all(len(row) == len(gradient[0]) for row in gradient)
             assert group.find(f".//{SVG}clipPath") is None
         else:
-            assert group.find(f"./{SVG}g/{SVG}path") is not None, key
+            layer = group.find(f"./{SVG}g[@clip-path]")
+            assert layer is not None and layer.get("shape-rendering") != "crispEdges", key
+            # Translucent tiles use crisp internal edges inside an antialiased clip.
+            tiles = layer.find(f"./{SVG}g")
+            if tiles is None:
+                tiles = layer
+            else:
+                assert tiles.get("shape-rendering") == "crispEdges", key
+            assert tiles.find(SVG+"path") is not None, key
             assert group.find(f".//{SVG}linearGradient") is not None
             assert group.find(f".//{SVG}clipPath") is not None
     for node in doc.iter():

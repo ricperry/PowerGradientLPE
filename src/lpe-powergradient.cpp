@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "live_effects/lpe-powergradient.h"
+#include "live_effects/powergradient-export.h"
 #include "live_effects/powergradient-sampling.h"
 
 #include <algorithm>
@@ -862,7 +863,7 @@ void appendStop(XML::Node *vector, double u, Color const &c)
     auto stop = child(vector, "svg:stop");
     stop->setAttributeSvgDouble("offset", u);
     stop->setAttribute("stop-color", rgb(c));
-    stop->setAttributeSvgDouble("stop-opacity", c[3]);
+    if (c[3] < 1) stop->setAttributeSvgDouble("stop-opacity", c[3]);
 }
 
 void writeStops(XML::Node *vector, Ribbon const &paint)
@@ -922,6 +923,17 @@ void writeSlices(XML::Node *layer, XML::Node *defs, std::string const &prefix, R
         vector->setAttribute("id", prefix);
         writeStops(vector, paint);
     }
+    // Overlapping strips compound alpha. Disable antialiasing on the
+    // internal joins only. The clip still antialiases the silhouette.
+    bool translucent = false;
+    for (auto lane : {&paint.ramp, &paint.center, &paint.right, &paint.inner_left, &paint.inner_right}) {
+        if (std::any_of(lane->begin(), lane->end(), [](auto const &s) { return s.rgba[3] < 1; })) {
+            translucent = true;
+            layer = child(layer, "svg:g");
+            layer->setAttribute("shape-rendering", "crispEdges");
+            break;
+        }
+    }
     auto const &strip = dense.empty() ? paint.strip : dense;
     for (size_t i = 1; i < strip.size(); ++i) {
         auto const &a = strip[i-1], &b = strip[i];
@@ -959,6 +971,7 @@ void writeSlices(XML::Node *layer, XML::Node *defs, std::string const &prefix, R
             auto id = prefix + "-" + std::to_string(2*i+side);
             auto gradient = child(defs, "svg:linearGradient");
             gradient->setAttribute("id", id);
+            double alpha = 1;
             if (paint.mode == PARALLEL) {
                 double u = (a.u+b.u)/2;
                 auto mid = (a.center+b.center)/2;
@@ -969,10 +982,15 @@ void writeSlices(XML::Node *layer, XML::Node *defs, std::string const &prefix, R
                     if (std::abs(v) > 1) continue;
                     double x = paint.profile.smooth ? middle.layout(v) : (a.layout(v)+b.layout(v))/2;
                     double t = std::lerp(offset, x < 0 ? 0. : 1., std::abs(x));
-                    appendStop(gradient, t, paint.colorAt(u, v, false));
+                    auto color = paint.colorAt(u, v, false);
+                    alpha = std::min(alpha, color[3]);
+                    appendStop(gradient, t, color);
                 }
             } else {
                 gradient->setAttribute("xlink:href", "#" + prefix);
+                if (translucent) {
+                    for (auto const &stop : paint.ramp) alpha = std::min(alpha, stop.rgba[3]);
+                }
             }
             gradient->setAttribute("gradientUnits", "userSpaceOnUse");
             gradient->setAttributeSvgDouble("x1", p.x());
@@ -980,19 +998,21 @@ void writeSlices(XML::Node *layer, XML::Node *defs, std::string const &prefix, R
             gradient->setAttributeSvgDouble("x2", q.x());
             gradient->setAttributeSvgDouble("y2", q.y());
 
-            // Slight overlap prevents adjacent antialiased edges from showing
-            // the background. The real stroke outline clips the outer edges.
-            auto extend = [](Point x, Point y) {
+            // Some renderers override crispEdges at export. Keep subpixel
+            // coverage for nearly opaque tiles, tapering it to zero where
+            // the paint fades out. Fully opaque strokes tolerate more bleed.
+            auto bleedAlong = translucent ? 0.3 * alpha * alpha : 1.5;
+            auto extend = [bleedAlong](Point x, Point y) {
                 auto v = x-y;
-                return x + v * std::min(0.5, 1.5/std::max(1e-9, Geom::L2(v)));
+                return x + v * std::min(0.5, bleedAlong/std::max(1e-9, Geom::L2(v)));
             };
-            Geom::Path tile(extend(start, next));
-            tile.appendNew<Geom::LineSegment>(extend(next, start));
-            tile.appendNew<Geom::LineSegment>(extend(far, end));
-            tile.appendNew<Geom::LineSegment>(extend(end, far));
-            tile.close();
+            auto vertex = [&](Point x, Point y) {
+                Point v = extend(x, y);
+                return sp_svg_number_write_de(v.x(), 8, -8) + "," + sp_svg_number_write_de(v.y(), 8, -8);
+            };
             auto slice = child(layer, "svg:path");
-            slice->setAttribute("d", sp_svg_write_path(tile));
+            slice->setAttribute("d", "M" + vertex(start, next) + " " + vertex(next, start) +
+                                     " " + vertex(far, end) + " " + vertex(end, far) + "Z");
             slice->setAttribute("fill", "url(#" + id + ")");
         }
     }
@@ -1287,7 +1307,7 @@ void writeMesh(XML::Node *defs, std::string const &id, Ribbon const &paint, Outp
                 bool longitudinal = paint.mode == ALONG || paint.mode == PARALLEL;
                 auto color = paint.colorAt(u, width[wj], longitudinal ? rows[i+r].lower : lower_v);
                 stop->setAttribute("stop-color", rgb(color));
-                stop->setAttributeSvgDouble("stop-opacity", color[3]);
+                if (color[3] < 1) stop->setAttributeSvgDouble("stop-opacity", color[3]);
             };
             if (!i) corner(0, 0, 0, 1);
             corner(0, 1, 1, 1);
@@ -1427,30 +1447,24 @@ LPEPowerGradient::Guides LPEPowerGradient::canvasGuides(SPPath *path, bool fill)
     return guides;
 }
 
-SPLPEItem *LPEPowerGradient::flatten(SPLPEItem *item, Output output)
+static bool buildGroup(XML::Node *group, SPPath *path, std::string const &prefix, Output output)
 {
-    auto path = dynamic_cast<SPPath *>(item);
-    if (!path || !path->curve()) return item;
+    if (!path->curve()) return false;
     NRStyleData drawing(path->style);
     auto paint = dynamic_cast<Ribbon *>(drawing.stroke.server.get());
     bool variable = !paint;
     if (variable) paint = dynamic_cast<Ribbon *>(drawing.fill.server.get());
     if (!paint) {
         g_warning("Power Gradient needs a supported path and a linear gradient to flatten.");
-        return item;
+        return false;
     }
 
     Geom::PathVector fill, stroke;
     auto const &outline = variable ? fill : stroke;
     if (output == Output::Portable && (!item_find_paths(path, fill, stroke, true) || outline.empty())) {
-        return item;
+        return false;
     }
-    auto doc = path->document;
     auto repr = path->getRepr();
-    auto parent = repr->parent();
-    auto id = path->getId() ? std::string(path->getId()) : doc->generate_unique_id("g");
-    auto prefix = doc->generate_unique_id("powerGradient");
-    auto group = doc->getReprDoc()->createElement("svg:g");
     for (auto key : {"transform", "inkscape:label", "mask", "clip-path", "filter"}) {
         if (auto val = repr->attribute(key)) group->setAttribute(key, val);
     }
@@ -1461,6 +1475,29 @@ SPLPEItem *LPEPowerGradient::flatten(SPLPEItem *item, Output output)
         writeMeshPath(group, defs, prefix, path, *paint, variable, output);
     } else {
         writePortable(group, defs, prefix, path, *paint, variable, drawing, fill, outline);
+    }
+
+    return true;
+}
+
+bool renderPowerGradient(XML::Node *group, SPPath *path, std::string const &prefix, bool mesh)
+{
+    return buildGroup(group, path, prefix, mesh ? Output::Balanced : Output::Portable);
+}
+
+SPLPEItem *LPEPowerGradient::flatten(SPLPEItem *item, Output output)
+{
+    auto path = dynamic_cast<SPPath *>(item);
+    if (!path || !path->curve()) return item;
+    auto doc = path->document;
+    auto repr = path->getRepr();
+    auto parent = repr->parent();
+    auto id = path->getId() ? std::string(path->getId()) : doc->generate_unique_id("g");
+    auto prefix = doc->generate_unique_id("powerGradient");
+    auto group = doc->getReprDoc()->createElement("svg:g");
+    if (!buildGroup(group, path, prefix, output)) {
+        GC::release(group);
+        return item;
     }
 
     // Finish building the replacement before changing the live item.

@@ -172,3 +172,23 @@ done
 - An optimized local run of the 1,600 × 1,000 export took 1.54 seconds with linear interpolation and 2.06 seconds with smooth shading. Peak process memory was about 286 MiB and 507 MiB respectively. These single runs do not measure interaction latency or establish a performance guarantee.
 - First saving an SVG without an Inkscape version attribute and then undoing can log an incomplete transaction warning. A diagnostic build traced the pending change to the version attribute on the root element. Stock Inkscape reproduced the warning on a PowerStroke without Power Gradient. Saved stop values and geometry were restored in the tested sequences.
 - Repeat the interface checks on the target GNOME desktop for physical input and platform-specific behavior. The headless session does not cover those conditions.
+
+## Document export
+
+Use an isolated profile and a fresh directory. Copy `examples/Materials.svg` to `Master.svg` there. From **File → Export → Page**, export Plain SVG, Inkscape SVG, PDF and PNG at the default 96 dpi. Keep the suggested filenames. Check that the open document stays clean and the master still matches the original bytes. Try exporting to the original filename and to a symlink to it. Both should stop before the overwrite prompt. Move one live path on this disposable master, press Ctrl+S, reopen and check its editable stack.
+
+Render `Master-mesh.svg` with stock Inkscape at 1680 × 2670. Capture `Master-plain.svg` at that size in an isolated browser with a fresh profile. Run the following from the project root with the paths to your outputs. The script requires Pillow, lxml and Poppler tools.
+
+```sh
+python3 tests/document_export.py /path/to/Master.svg --browser /path/to/browser.png --stock /path/to/mesh.png
+```
+
+The check matches all 66 live IDs to groups, checks local paint references, rejects leftover Power Gradient data and measures page and Ember RGB error against the downsampled Quality proof. It checks for 66 PDF images with alpha masks and extractable title text. Optional browser and stock images must be full-page renders without UI. A one-pixel difference in PDF page rounding can occur in Poppler.
+
+For v0.3.1, the Firefox Ember crop at x=854, y=2390, width=370 and height=202 had mean absolute RGB error 0.41 against a native 96 dpi live render, down from 5.75 with v0.3.0 per-object flattening. Units are channel levels from 0 to 255. This crop tests translucent shading over a ruled background. The surrounding outline remains antialiased. Full-page error was 0.74 in Firefox and 0.56 in stock Inkscape with the mesh SVG. These measurements use the 96 dpi reference directly, so the script’s downsampled reference gives slightly different values.
+
+Also check the following cases in the Export dialog.
+
+- Select two paths in Studio.svg and use Batch Export with **Export Selected Only**. Each Plain SVG should contain just the chosen object. Hide one Power Gradient and export the page as Inkscape SVG. Check for eight meshes and ordinary paint on the hidden effect.
+- Open the mesh copy and export Plain SVG. Check embedded PNGs and the absence of mesh definitions in a browser. Open PS and EPS with Ghostscript and reopen EMF, WMF and compressed SVG in stock Inkscape. Compare the curved highlights, hard stops and crossings with the live page.
+- Run `tests/strips.py` and open `build/strips/broken.svg`. PDF export should name the failing object and leave the destination unwritten.

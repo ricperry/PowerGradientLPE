@@ -1,0 +1,206 @@
+--- a/src/live_effects/CMakeLists.txt
++++ b/src/live_effects/CMakeLists.txt
+@@ -199,4 +199,5 @@
+ )
+
++list(APPEND live_effects_SRC powergradient-export.cpp powergradient-export.h)
+ # add_inkscape_lib(live_effects_LIB "${live_effects_SRC}")
+ add_inkscape_source("${live_effects_SRC}")
+--- a/src/ui/dialog/export-batch.cpp
++++ b/src/ui/dialog/export-batch.cpp
+@@ -26,6 +26,7 @@
+ #include <gtkmm/widget.h>
+ #include <png.h>
+
++#include "live_effects/powergradient-export.h"
+ #include "desktop.h"
+ #include "document-undo.h"
+ #include "document.h"
+@@ -660,7 +661,6 @@
+     }
+
+     auto const new_path = setBatchPath(path);
+-    setBatchName(name);
+
+     // create vector of exports
+     int num_rows = export_list.get_rows();
+@@ -798,8 +798,11 @@
+         }
+     }
+     // Save the export batch path only on successful export
+-    _document->getRoot()->setAttribute("inkscape:export-batch-path", new_path);
+-    DocumentUndo::done(_document, _("Set Batch Export Options"), INKSCAPE_ICON("export"));
++    if (!PowerGradientExport::needed(_document)) {
++        setBatchName(name);
++        _document->getRoot()->setAttribute("inkscape:export-batch-path", new_path);
++        DocumentUndo::done(_document, _("Set Batch Export Options"), INKSCAPE_ICON("export"));
++    }
+     // Do this right at the end to finish up
+     setExporting(false);
+ }
+--- a/src/ui/dialog/export-single.cpp
++++ b/src/ui/dialog/export-single.cpp
+@@ -11,6 +11,7 @@
+  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
+  */
+
++#include "live_effects/powergradient-export.h"
+ #include "export-single.h"
+
+ #include <png.h>
+@@ -394,7 +395,14 @@
+
+ void SingleExport::loadExportHints()
+ {
+-    if (filename_modified || !_document || !_desktop) return;
++    if (!_document || !_desktop) return;
++    using Inkscape::PowerGradientExport::Format;
++    auto format = PowerGradientExport::format(si_extension_cb.getExtension(), _document);
++    si_export.set_label(format == Format::Plain ? _("Export portable SVG") :
++                        format == Format::Mesh ? _("Export editable meshes") :
++                        format == Format::Bitmap ? _("Export with rasterized gradients") :
++                        format == Format::Page ? _("Export rasterized page") : _("Export"));
++    if (filename_modified) return;
+
+     std::string old_filename = Glib::filename_from_utf8(si_filename_entry.get_text());
+     std::string filename;
+@@ -452,6 +460,12 @@
+     if (auto ext = si_extension_cb.getExtension()) {
+         si_extension_cb.removeExtension(filename);
+         ext->add_extension(filename);
++        if ((format == Format::Plain || format == Format::Mesh) &&
++            PowerGradientExport::isSource(_document, Export::absolutizePath(_document, filename))) {
++            si_extension_cb.removeExtension(filename);
++            filename += format == Format::Plain ? "-plain" : "-mesh";
++            ext->add_extension(filename);
++        }
+     }
+
+     original_name = filename;
+@@ -572,6 +586,7 @@
+     }
+
+     si_extension_cb.setExtensionFromFilename(filename);
++    if (filename_modified) loadExportHints();
+
+     extensionConn.unblock();
+ }
+@@ -670,7 +685,7 @@
+             recentmanager->add_item(uri);
+         }
+
+-        SPObject *target;
++        SPObject *target = nullptr;
+         switch (current_key) {
+             case SELECTION_CUSTOM:
+             case SELECTION_DRAWING:
+@@ -692,7 +707,7 @@
+             default:
+                 break;
+         }
+-        if (target) {
++        if (target && !PowerGradientExport::needed(_document)) {
+             saveExportHints(target);
+             DocumentUndo::done(_document, _("Set Export Options"), INKSCAPE_ICON("export"));
+         }
+--- a/src/ui/dialog/export.cpp
++++ b/src/ui/dialog/export.cpp
+@@ -15,11 +15,13 @@
+  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
+  */
+
++#include "live_effects/powergradient-export.h"
+ #include "export.h"
+
+ #include <set>
+
+ #include <glibmm/convert.h>
++#include <glibmm/markup.h>
+ #include <glibmm/i18n.h>
+ #include <glibmm/fileutils.h>
+ #include <glibmm/miscutils.h>
+@@ -235,6 +237,10 @@
+     int color_type = (val & 0xF0) >> 4;
+
+     std::string path = absolutizePath(doc, Glib::filename_from_utf8(filename));
++    if (PowerGradientExport::needed(doc) && PowerGradientExport::isSource(doc, path)) {
++        sp_ui_error_dialog(_("Choose a different export filename to preserve the editable document."));
++        return false;
++    }
+
+     // Do the over-write protection now, since the png is just a temp file.
+     if (!overwrite && !sp_ui_overwrite_file(path)) {
+@@ -336,6 +342,10 @@
+     }
+
+     std::string path = absolutizePath(copy_doc, Glib::filename_from_utf8(filename));
++    if (PowerGradientExport::needed(copy_doc) && PowerGradientExport::isSource(copy_doc, path)) {
++        sp_ui_error_dialog(_("Choose a different export filename to preserve the editable document."));
++        return false;
++    }
+     Glib::ustring safeFile = Inkscape::IO::sanitizeString(path.c_str());
+
+     // Do the over-write protection now
+@@ -421,7 +431,13 @@
+     copy_doc->vacuumDocument();
+
+     try {
+-        extension->save(copy_doc, path.c_str());
++        auto format = PowerGradientExport::format(extension, copy_doc);
++        if (format == PowerGradientExport::Format::Other) {
++            extension->save(copy_doc, path.c_str());
++        } else if (auto error = PowerGradientExport::save(*copy_doc, *extension, format, path); !error.empty()) {
++            sp_ui_error_dialog(Glib::Markup::escape_text(error).c_str());
++            return false;
++        }
+     } catch (Inkscape::Extension::Output::save_failed &e) {
+         Glib::ustring safeFile = Inkscape::IO::sanitizeString(path.c_str());
+         Glib::ustring error = g_strdup_printf(_("Could not export to filename <b>%s</b>.\n"), safeFile.c_str());
+--- a/src/xml/repr-io.cpp
++++ b/src/xml/repr-io.cpp
+@@ -37,6 +37,7 @@
+
+ #include "preferences.h"
+
++#include "live_effects/powergradient-export.h"
+ #include <glibmm/miscutils.h>
+
+ using Inkscape::IO::Writer;
+@@ -596,11 +597,11 @@
+ static void sp_repr_save_writer(Document *doc, Inkscape::IO::Writer *out,
+                     gchar const *default_ns,
+                     gchar const *old_href_abs_base,
+-                    gchar const *new_href_abs_base)
++                    gchar const *new_href_abs_base, bool compact = false)
+ {
+     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+-    bool inlineattrs = prefs->getBool("/options/svgoutput/inlineattrs");
+-    int indent = prefs->getInt("/options/svgoutput/indent", 2);
++    bool inlineattrs = compact || prefs->getBool("/options/svgoutput/inlineattrs");
++    int indent = compact ? 0 : prefs->getInt("/options/svgoutput/indent", 2);
+
+     /* fixme: do this The Right Way */
+     out->writeString( "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n" );
+@@ -628,4 +629,22 @@
+ }
+
+
++// Reuse native namespace handling and link rebasing without changing user preferences.
++bool Inkscape::PowerGradientExport::writeCompact(XML::Document *xml, char const *base, std::string const &filename)
++{
++    IO::StringOutputStream stream;
++    std::unique_ptr<IO::GzipOutputStream> gzip;
++    if (filename.size() >= 5 && !g_ascii_strcasecmp(filename.c_str() + filename.size() - 5, ".svgz")) {
++        gzip = std::make_unique<IO::GzipOutputStream>(stream);
++    }
++    IO::OutputStream &target = stream;
++    IO::OutputStreamWriter out(gzip ? *gzip : target);
++    auto oldbase = base ? Glib::canonicalize_filename(base) : std::string{};
++    auto newbase = Glib::path_get_dirname(Glib::canonicalize_filename(filename));
++    sp_repr_save_writer(xml, &out, SP_SVG_NS_URI, oldbase.c_str(), newbase.c_str(), true);
++    out.close();
++    auto const &bytes = stream.getString().raw();
++    return g_file_set_contents(filename.c_str(), bytes.data(), bytes.size(), nullptr);
++}
++
+ Glib::ustring sp_repr_save_buf(Document *doc)

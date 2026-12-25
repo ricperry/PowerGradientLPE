@@ -1,12 +1,12 @@
 # Power Gradient for Inkscape
 
-> **[Download Power Gradient v0.3.0 for Fedora 45 x86_64](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz)**<br>
+> **[Download Power Gradient v0.3.1 for Fedora 45 x86_64](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.1/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz)**<br>
 > **No compilation or administrator access required.** Requires Fedora’s `inkscape` and `inkscape-libs` RPMs at `1.4.4-5.fc45`.<br>
-> [Installation instructions](#install-on-fedora-45) · [Release notes](https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.3.0) · [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.0/SHA256SUMS)
+> [Installation instructions](#install-on-fedora-45) · [Release notes](https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.3.1) · [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.1/SHA256SUMS)
 
-**New in v0.3.0** · [Browse 28 materials](#browse-materials), [edit strips in a separate window](#smooth-positions-and-the-unfolded-editor) and enable [high-quality rendering](docs/adaptive-sampling.md) for PNG export. Thin PowerStrokes with pointed tips keep their shading after saving at default SVG precision.
+**Fixed in v0.3.1** · [Export every Power Gradient in a document](#share-as-standard-svg) for browsers, stock Inkscape or print. Ctrl+S keeps the live effects editable. Includes all [28 materials](#browse-materials) and the [unfolded editor](#smooth-positions-and-the-unfolded-editor).
 
-[Open the editable materials sheet](examples/Materials.svg) · [View the full-size Quality PNG](docs/images/Materials.png) · [Download the matching source bundle](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.0/PowerGradient-0.3.0-source.tar.xz)
+[Open the editable materials sheet](examples/Materials.svg) · [View the full-size Quality PNG](docs/images/Materials.png) · [Download the matching source bundle](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.1/PowerGradient-0.3.1-source.tar.xz)
 
 Power Gradient is a Live Path Effect that lets a gradient follow a stroke around bends, through crossings and across changes in width. Edit the stops in **Path Effects** or with the **Gradient tool** (G), then reshape the path or drag a PowerStroke width handle. The shading follows the edit.
 
@@ -75,7 +75,7 @@ inkscape-libs-1.4.4-5.fc45.x86_64
 
 This package only works with those Fedora RPMs. Flatpak, Snap and AppImage installations are unsupported.
 
-**2. Download and verify.** The archive name is the same as in earlier releases. Save the [Fedora archive](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz) and [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.0/SHA256SUMS) from **v0.3.0** in a new, empty folder. Open a terminal there and run the following command.
+**2. Download and verify.** The archive name is the same as in earlier releases. Save the [Fedora archive](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.1/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz) and [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.1/SHA256SUMS) from **v0.3.1** in a new, empty folder. Open a terminal there and run the following command.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -131,7 +131,7 @@ cd PowerGradientLPE
 ./scripts/inkscape.sh
 ```
 
-The build script verifies the [official source archive](https://inkscape.org/release/inkscape-1.4.4/source/archive/xz/dl/) against its published SHA-256, applies the [integration](inkscape-1.4.4.patch), [mesh export](inkscape-1.4.4-mesh.patch), [parallel editor and resource](inkscape-1.4.4-parallel.patch), [mesh quality](inkscape-1.4.4-quality.patch), [PowerStroke opacity](inkscape-1.4.4-opacity.patch), [strip positions and presets](inkscape-1.4.4-studio.patch), [canvas guides](inkscape-1.4.4-guides.patch), [unfolded editor](inkscape-1.4.4-unfolded.patch) and [desktop integration](inkscape-1.4.4-desktop.patch) patches, and copies the [effect sources](src/) into the extracted tree. It builds under `build/` and leaves the system installation untouched. The development configuration disables optimization, translations, Poppler and ImageMagick integration. Set `JOBS` to change the default of six parallel build jobs.
+The build script verifies the [official source archive](https://inkscape.org/release/inkscape-1.4.4/source/archive/xz/dl/) against its published SHA-256, applies the [integration](inkscape-1.4.4.patch), [mesh export](inkscape-1.4.4-mesh.patch), [parallel editor and resource](inkscape-1.4.4-parallel.patch), [mesh quality](inkscape-1.4.4-quality.patch), [PowerStroke opacity](inkscape-1.4.4-opacity.patch), [strip positions and presets](inkscape-1.4.4-studio.patch), [canvas guides](inkscape-1.4.4-guides.patch), [unfolded editor](inkscape-1.4.4-unfolded.patch) [desktop integration](inkscape-1.4.4-desktop.patch) and [document export](inkscape-1.4.4-export.patch) patches, and copies the [effect sources](src/) into the extracted tree. It builds under `build/` and leaves the system installation untouched. The development configuration disables optimization, translations, Poppler and ImageMagick integration. Set `JOBS` to change the default of six parallel build jobs.
 
 The launcher uses a separate application ID and preferences directory. To open the editable studies shown above, run the following command.
 
@@ -245,6 +245,26 @@ The extra references protect hidden resources during document cleanup. The patch
 
 ## Share as standard SVG
 
+Use **File → Export** (Ctrl+Shift+E). Choose **Document** for the whole drawing or **Page** for the page boundary. Select the format in the dropdown, check the filename and click **Export**. The same conversion runs for selection and batch exports. No objects need to be selected for a document export.
+
+**Keep using Ctrl+S to save your live Inkscape SVG.** Conversion runs only in the Export dialog. Save As, Save a Copy and command-line output retain their existing behavior. Saving directly as Plain SVG can discard live effects.
+
+| Destination | Export format | What the recipient gets |
+| --- | --- | --- |
+| Browser or SVG viewer | **Plain SVG** | Each visible Power Gradient becomes a group of clipped paths and linear gradients. Existing mesh-painted shapes become embedded transparent PNGs. |
+| Stock Inkscape | **Inkscape SVG** | A Balanced mesh per Power Gradient with the original object ID on the enclosing group. Existing meshes stay editable. |
+| Print or layout | **PDF, PS, EPS** | Only affected objects are rasterized at the format’s rasterization resolution. Other text and vectors continue through the normal exporter. PDF supports transparency. PostScript can flatten it. |
+| Pixel output | **PNG, JPEG, TIFF, WebP** | Inkscape renders the artwork at the chosen dimensions. Enable **High-quality rendering** for the final render. Use PNG for transparency. |
+| Windows metafiles | **EMF, WMF** | One rasterized page composited over white to avoid opaque rectangles around transparent objects. |
+
+When available, compressed Plain and Inkscape SVG (**SVGZ**) use the corresponding SVG conversion. Third-party extensions must support embedded images to use the bitmap fallback. Geometry-only outputs such as DXF and HPGL cannot preserve gradient shading. Large raster conversions are limited to 64 million pixels and 32,767 pixels per side per surface.
+
+The exporter works on a copy and refuses the master’s filename, including links to the master. When the suggested SVG name would collide, it adds `-plain` or `-mesh`. Hidden Power Gradients keep their ordinary paint. If a live effect cannot be converted, use **Find & select fallbacks** and repair the indicated path before exporting again.
+
+On the [Materials sheet](examples/Materials.svg) with 66 painted paths, compact output reduced Plain SVG from 42.1 MB to 16.2 MB and Balanced mesh SVG from 7.2 MB to 3.0 MB compared with flattening each object individually in v0.3.0. The live master is much smaller. [Verification details](docs/verification.md#document-export).
+
+### Convert individual paths
+
 Keep the editable master in Inkscape SVG. On a copy, open the **▼** menu in the **Power Gradient** row of Path Effects. Both commands replace the live stack with a selectable group, keeping the original object ID. The separate **Path → Flatten** command performs a Boolean operation.
 
 | Command | Result | When to use it |
@@ -312,9 +332,9 @@ See the [manual checks](docs/verification.md) for the panel, clipboard, undo and
 - The LPE keeps the incoming geometry and builds a Cairo mesh from the active gradients at draw time.
 - The parallel renderer samples the union of stop offsets along the arc length of an adaptively subdivided spine. It fits cubic patch edges between those mandatory positions. Optional monotone cubic interpolation samples color and opacity more densely near changes of slope. These extra samples stay in memory. Only the open editor keeps a cache of outline intersections.
 - For PowerStroke, the effect uses the input centerline and output outline. At crossings it matches opposite edges using width symmetry, tangent alignment and the previous width. Complex crossings, tight bends, cusps and abrupt width changes can still produce artifacts.
-- Use one continuous path. Unsupported input or excessive complexity falls back to normal paint. Limits include 256 stops per gradient, 4,096 sample points per contour and 32,000 grid vertices before curve fitting. Smooth shading uses more samples and can reach this limit sooner. Compound paths, markers, non-scaling strokes, arbitrary effect order and direct PDF export are outside the verified cases.
+- Use one continuous path. Unsupported input or excessive complexity falls back to normal paint. Limits include 256 stops per gradient, 4,096 sample points per contour and 32,000 grid vertices before curve fitting. Smooth shading uses more samples and can reach this limit sooner. Compound paths, markers, non-scaling strokes, arbitrary effect order and direct command-line PDF export are outside the verified cases.
 - **Flatten to Mesh** fits curved patch edges to the live samples. Rows advance along the path to preserve crossing order. Very tight curves can still need many mesh handles.
-- **Flatten to Portable SVG** approximates the mesh with overlapping strips. Files can contain hundreds of paths per stroke. Tight bends, crossing boundaries and transparent stops can differ from the live rendering. Overlapping translucent slices can produce fine streaks. Prefer mesh for close-up inspection in Inkscape. Check the copy at the intended output size.
+- **Flatten to Portable SVG** approximates the mesh with narrow strips. Files can contain hundreds of paths per stroke. Tight bends, crossing boundaries and transparent stops can differ from the live rendering. Translucent strips reduce overlap as the paint fades to avoid dark seams. Some renderers ignore the SVG crispEdges hint. Prefer mesh for close-up inspection in Inkscape. Check the copy at the intended output size.
 - On Fedora with Cairo 1.18.6, switching Inkscape’s **Use dithering** changed pixels in a plain linear gradient export. The same switch produced identical Power Gradient mesh pixels. Smooth shading addresses highlight shape and cannot eliminate all 8-bit color banding.
 - UI checks used a private headless Sway session on Wayland. Physical input and GNOME/Mutter remain unverified.
 
