@@ -6,7 +6,7 @@
 
 **Fixed in v0.3.1** · [Export every Power Gradient in a document](#share-as-standard-svg) for browsers, stock Inkscape or print. Ctrl+S keeps the live effects editable. Includes all [28 materials](#browse-materials) and the [unfolded editor](#smooth-positions-and-the-unfolded-editor).
 
-[Open the editable materials sheet](examples/Materials.svg) · [View the full-size Quality PNG](docs/images/Materials.png) · [Download the matching source bundle](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.1/PowerGradient-0.3.1-source.tar.xz)
+[Preview all 28 materials on GitHub](examples/Materials-compat.svg) · [Editable Inkscape SVG](examples/Materials.svg) · [View the full-size Quality PNG](docs/images/Materials.png) · [Download the matching source bundle](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.1/PowerGradient-0.3.1-source.tar.xz)
 
 Power Gradient is a Live Path Effect that lets a gradient follow a stroke around bends, through crossings and across changes in width. Edit the stops in **Path Effects** or with the **Gradient tool** (G), then reshape the path or drag a PowerStroke width handle. The shading follows the edit.
 
@@ -206,7 +206,7 @@ In **Path → Path Effects**, expand **Power Gradient presets & checks** and cho
 
 Select one or more continuous strokes or PowerStroke paths. **Apply independently** gives each its own editable copy. **Apply linked** creates one new preset shared by this selection, even if a preset with that name already exists. To extend an edited group, choose its preset under **Document** and use **Apply linked** there.
 
-Try a copy of the [editable sheet](examples/Materials.svg) included in the Fedora download. Drag a stop on the Satin taper in the stacked or unfolded editor. Its matching straight stroke changes with it. Select the straight stroke and click **Detach** before editing it alone. The kingfisher above the samples is independent of all 28 pairs. Compare with the [Quality rendering](docs/images/Materials.png).
+[Preview the materials in Plain SVG](examples/Materials-compat.svg) or [view the full-size PNG](docs/images/Materials.png). To edit the gradients, open a copy of the [live sheet](examples/Materials.svg) included in the Fedora download. Drag a stop on the Satin taper in the stacked or unfolded editor. Its matching straight stroke changes with it. Select the straight stroke and click **Detach** before editing it alone. The kingfisher above the samples is independent of all 28 pairs.
 
 ### Reuse a treatment
 
@@ -261,7 +261,7 @@ When available, compressed Plain and Inkscape SVG (**SVGZ**) use the correspondi
 
 The exporter works on a copy and refuses the master’s filename, including links to the master. When the suggested SVG name would collide, it adds `-plain` or `-mesh`. Hidden Power Gradients keep their ordinary paint. If a live effect cannot be converted, use **Find & select fallbacks** and repair the indicated path before exporting again.
 
-On the [Materials sheet](examples/Materials.svg) with 66 painted paths, compact output reduced Plain SVG from 42.1 MB to 16.2 MB and Balanced mesh SVG from 7.2 MB to 3.0 MB compared with flattening each object individually in v0.3.0. The live master is much smaller. [Verification details](docs/verification.md#document-export).
+On the [Materials sheet](examples/Materials.svg) with 66 painted paths, compact output reduced [Plain SVG](examples/Materials-compat.svg) from 42.1 MB to 16.2 MB and Balanced mesh SVG from 7.2 MB to 3.0 MB compared with flattening each object individually in v0.3.0. The live master is much smaller. [Verification details](docs/verification.md#document-export).
 
 ### Convert individual paths
 
