@@ -1,0 +1,26 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<svg xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg" width="300" height="220" viewBox="320 1130 300 220" version="1.1">
+  <defs>
+    <linearGradient id="water-lily-left-petals-porcelainL" gradientUnits="userSpaceOnUse" x1="600" y1="1326" x2="340" y2="1158">
+      <stop offset="0.0" style="stop-color:#761247;stop-opacity:1" id="stop789"/>
+      <stop offset="0.3333" style="stop-color:#a30263;stop-opacity:1" id="stop790"/>
+      <stop offset="0.6667" style="stop-color:#d362a4;stop-opacity:1" id="stop791"/>
+      <stop offset="1.0" style="stop-color:#f79fa7;stop-opacity:1" id="stop792"/>
+    </linearGradient>
+    <linearGradient id="water-lily-left-petals-porcelainC" gradientUnits="userSpaceOnUse" x1="600" y1="1326" x2="340" y2="1158">
+      <stop offset="0.0" style="stop-color:#ce4382;stop-opacity:1" id="stop793"/>
+      <stop offset=".3" style="stop-color:#ff93a2;stop-opacity:1" id="stop794"/>
+      <stop offset=".59" style="stop-color:#ffe3ca;stop-opacity:1" id="stop795"/>
+      <stop offset=".76" style="stop-color:#ffffff;stop-opacity:1" id="stop796"/>
+      <stop offset="1.0" style="stop-color:#fff4ed;stop-opacity:1" id="stop797"/>
+    </linearGradient>
+    <linearGradient id="water-lily-left-petals-porcelainR" gradientUnits="userSpaceOnUse" x1="600" y1="1326" x2="340" y2="1158">
+      <stop offset="0.0" style="stop-color:#ffad98;stop-opacity:1" id="stop798"/>
+      <stop offset="0.5" style="stop-color:#ffffff;stop-opacity:1" id="stop799"/>
+      <stop offset="1.0" style="stop-color:#ffffff;stop-opacity:1" id="stop800"/>
+    </linearGradient>
+    <inkscape:path-effect id="water-lily-left-petals-porcelain-width" effect="powerstroke" is_visible="true" lpeversion="1.3" offset_points="0.17,27 | 0.45,41 | 0.73,28" scale_width="1" sort_points="true" not_jump="false" interpolator_type="CentripetalCatmullRom" interpolator_beta="0.2" start_linecap_type="zerowidth" end_linecap_type="zerowidth" linejoin_type="round" miter_limit="4" message=""/>
+    <inkscape:path-effect id="water-lily-left-petals-porcelain-light" effect="powergradient" lpeversion="1" is_visible="true" mapping="parallel" reverse="false" smooth_shading="true" use_center="true" edge_source="independent" powergradient-center="#water-lily-left-petals-porcelainC" powergradient-right="#water-lily-left-petals-porcelainR"/>
+  </defs>
+  <path id="water-lily-left-petals-porcelain" style="fill:url(#water-lily-left-petals-porcelainL);fill-opacity:1;stroke:none" inkscape:label="Porcelain" inkscape:original-d="M600 1326 C496 1303 473 1181 340 1158" inkscape:path-effect="#water-lily-left-petals-porcelain-width;#water-lily-left-petals-porcelain-light" d="m 600,1326 c -3.15418,-2.5451 -7.66304,-7.0957 -12.4065,-12.9529 -4.98682,-6.1577 -9.001,-12.1518 -13.38764,-18.9253 -2.35983,-3.6439 -4.68204,-7.274 -6.9119,-10.3959 -3.28937,-4.6052 -8.28086,-11.5737 -12.07966,-16.8069 -9.33198,-12.8556 -21.28122,-28.9369 -34.36846,-42.6011 -3.42426,-3.5752 -7.09314,-7.1185 -10.984,-10.6051 -18.10415,-16.223 -40.72485,-31.0275 -66.23974,-42.1738 -2.17547,-0.9503 -4.4567,-1.8806 -6.83146,-2.7811 -14.05645,-5.3303 -29.82923,-9.0629 -46.36377,-10.8396 -21.75338,-2.3375 -39.62699,-0.7785 -50.42687,0.082 10.21452,4.5855 24.93232,13.0149 39.75672,25.8395 11.23164,9.7166 19.7725,19.4448 27.67139,28.8401 1.06115,1.2622 2.75354,3.2873 3.81469,4.5495 14.24616,16.9666 25.88817,35.6254 40.64536,53.0581 3.19741,3.7771 6.54075,7.4939 10.07125,11.0954 13.80559,14.0833 31.63938,28.3439 51.23254,38.2609 8.62979,4.368 17.22745,7.7105 25.60272,9.9495 4.98992,1.334 10.35797,2.1663 15.84712,2.5274 9.67243,0.6363 18.88482,-0.2277 27.07239,-1.7256 8.12092,-1.4857 14.38317,-3.4247 18.28582,-4.3948 z"/>
+</svg>

@@ -418,6 +418,8 @@ if __name__ == "__main__":
         assert "1.4.4" in version
     print(run("python3", ROOT/"tests/taper.py", "--inkscape", NATIVE))
     print(run("python3", ROOT/"tests/strips.py"))
+    print(run("python3", ROOT/"tests/positions.py"))
+    print(run("python3", ROOT/"tests/sampling.py"))
     uneven_stops()
     powerstroke_opacity()
     mesh_quality()

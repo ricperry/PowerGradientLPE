@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="320" height="160">
+  <defs>
+    <linearGradient id="sky"><stop stop-color="#7799bb"/><stop offset="1" stop-color="#99bbdd"/></linearGradient>
+    <linearGradient id="sea"><stop stop-color="#6788ad"/><stop offset="1" stop-color="#87acce"/></linearGradient>
+    <inkscape:path-effect id="paint" effect="powergradient" lpeversion="1" is_visible="true" mapping="parallel" powergradient-right="#sea"/>
+  </defs>
+  <path id="broad" d="M10 80 H310" inkscape:original-d="M10 80 H310" inkscape:path-effect="#paint" fill="none" stroke="url(#sky)" stroke-width="140"/>
+</svg>

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="320" height="144">
+  <defs>
+    <linearGradient id="edge"><stop stop-color="#130d48"/><stop offset="1" stop-color="#372257"/></linearGradient>
+    <linearGradient id="inner"><stop stop-color="#9d2549"/><stop offset="1" stop-color="#ce4576"/></linearGradient>
+    <linearGradient id="light"><stop stop-color="#fffdcc"/><stop offset="1" stop-color="white"/></linearGradient>
+    <inkscape:path-effect id="width" effect="powerstroke" lpeversion="1" is_visible="true"
+      offset_points=".2,15 | .52,29 | .78,14" sort_points="true" interpolator_type="CentripetalCatmullRom"
+      interpolator_beta="0.2" start_linecap_type="zerowidth" end_linecap_type="zerowidth"
+      linejoin_type="round" miter_limit="4" scale_width="1"/>
+    <inkscape:path-effect id="paint" effect="powergradient" lpeversion="1" is_visible="true" mapping="parallel"
+      smooth_shading="true" use_center="true" position_interpolation="smooth"
+      powergradient-right="#edge" powergradient-center="#light"
+      powergradient-inner-left="#inner" powergradient-inner-right="#inner"
+      strip_positions="0 .2 .31 .42  .36 .43 .47 .51  .65 .69 .72 .75  1 .38 .4 .42"/>
+  </defs>
+  <path id="taper" style="fill:url(#edge);stroke:none" inkscape:original-d="M9 108 C80 -72 181 215 311 29" inkscape:path-effect="#width;#paint"/>
+</svg>

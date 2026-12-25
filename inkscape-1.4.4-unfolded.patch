@@ -1,0 +1,95 @@
+--- a/src/object/sp-lpe-item.cpp
++++ b/src/object/sp-lpe-item.cpp
+@@ -262,7 +262,9 @@
+         g_warning("SPLPEItem::performPathEffect - lpeobj with invalid lpe in the stack!");
+         return false;
+     }
+-    if (document->isSeeking()) {
++    // Power Gradient observes undo and rebinds its own controls. Replacing
++    // that widget would also destroy the transient unfolded editor.
++    if (document->isSeeking() && lpe->effectType() != Inkscape::LivePathEffect::POWERGRADIENT) {
+         lpe->refresh_widgets = true;
+     }
+     if (lpe->isVisible()) {
+--- a/src/gradient-drag.cpp
++++ b/src/gradient-drag.cpp
+@@ -311,7 +311,7 @@
+             auto type = !i ? POINT_LG_BEGIN : stop->getNextStop() ? POINT_LG_MID : POINT_LG_END;
+             auto d = new GrDraggable(item, type, i, target);
+             d->guide = g;
+-            draggers.push_back(new GrDragger(this, g->at(stop->offset), d));
++            draggers.push_back(new GrDragger(this, g->at(pg->displayOffset(path, g->lane, i, stop->offset)), d));
+         }
+     }
+     return power_guides.size() != count;
+--- a/src/ui/widget/gradient-with-stops.h
++++ b/src/ui/widget/gradient-with-stops.h
+@@ -46,6 +46,10 @@
+
+     // gradient to draw or nullptr
+     void set_gradient(SPGradient* gradient);
++
++    // Display a pending drag without changing the SVG or sharing a temporary vector.
++    void preview_offset(unsigned index, double offset);
++    void clear_preview();
+
+     // set selected stop handle (or pass -1 to deselect)
+     void set_focused_stop(int index);
+@@ -121,6 +125,7 @@
+         double opacity;
+     };
+     std::vector<stop_t> _stops;
++    bool _preview = false;
+
+     // handle stop SVG template
+     svg_renderer _template;
+--- a/src/ui/widget/gradient-with-stops.cpp
++++ b/src/ui/widget/gradient-with-stops.cpp
+@@ -89,6 +89,7 @@
+ void GradientWithStops::modified() {
+     // gradient has been modified
+
++    _preview = false;
+     // read all stops
+     _stops.clear();
+
+@@ -103,6 +104,17 @@
+     }
+
+     update();
++}
++
++void GradientWithStops::preview_offset(unsigned index, double offset) {
++    if (index >= _stops.size()) return;
++    _preview = true;
++    _stops[index].offset = offset;
++    update();
++}
++
++void GradientWithStops::clear_preview() {
++    if (_preview) modified();
+ }
+
+ void GradientWithStops::update() {
+@@ -459,8 +471,20 @@
+
+     // empty gradient checkboard or gradient itself
+     cr->rectangle(layout.x, layout.y, layout.width, GRADIENT_IMAGE_HEIGHT);
+-    draw_gradient(cr, _gradient, layout.x, layout.width);
++    if (_preview) {
++        draw_gradient(cr, nullptr, layout.x, layout.width); // checkerboard
++        auto pattern = Cairo::LinearGradient::create(layout.x, 0, layout.x + layout.width, 0);
++        for (auto const &stop : _stops) {
++            float rgb[3];
++            stop.color.get_rgb_floatv(rgb);
++            pattern->add_color_stop_rgba(stop.offset, rgb[0], rgb[1], rgb[2], stop.opacity);
++        }
++        cr->set_source(pattern);
++        cr->fill();
++    } else {
++        draw_gradient(cr, _gradient, layout.x, layout.width);
++    }
+
+     if (!_gradient) return true;
+
+     // draw stop handles

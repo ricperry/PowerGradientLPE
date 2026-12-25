@@ -129,7 +129,7 @@ cd PowerGradientLPE
 ./scripts/inkscape.sh
 ```
 
-The build script verifies the [official source archive](https://inkscape.org/release/inkscape-1.4.4/source/archive/xz/dl/) against its published SHA-256, applies the [integration](inkscape-1.4.4.patch), [mesh export](inkscape-1.4.4-mesh.patch), [parallel editor and resource](inkscape-1.4.4-parallel.patch), [mesh quality](inkscape-1.4.4-quality.patch), [PowerStroke opacity](inkscape-1.4.4-opacity.patch), [strip positions and presets](inkscape-1.4.4-studio.patch) and [canvas guides](inkscape-1.4.4-guides.patch) patches, and copies the [effect sources](src/) into the extracted tree. It builds under `build/` and leaves the system installation untouched. The development configuration disables optimization, translations, Poppler and ImageMagick integration. Set `JOBS` to change the default of six parallel build jobs.
+The build script verifies the [official source archive](https://inkscape.org/release/inkscape-1.4.4/source/archive/xz/dl/) against its published SHA-256, applies the [integration](inkscape-1.4.4.patch), [mesh export](inkscape-1.4.4-mesh.patch), [parallel editor and resource](inkscape-1.4.4-parallel.patch), [mesh quality](inkscape-1.4.4-quality.patch), [PowerStroke opacity](inkscape-1.4.4-opacity.patch), [strip positions and presets](inkscape-1.4.4-studio.patch), [canvas guides](inkscape-1.4.4-guides.patch) and [unfolded editor](inkscape-1.4.4-unfolded.patch) patches, and copies the [effect sources](src/) into the extracted tree. It builds under `build/` and leaves the system installation untouched. The development configuration disables optimization, translations, Poppler and ImageMagick integration. Set `JOBS` to change the default of six parallel build jobs.
 
 The launcher uses a separate application ID and preferences directory. To open the editable studies shown above, run the following command.
 
@@ -149,6 +149,8 @@ The launcher uses a separate application ID and preferences directory. To open t
 6. Double-click the strip or press **Add** to insert a stop. Drag a handle or enter an offset to move it between its neighbors. **Delete** removes a stop while retaining at least two.
 7. Click the **horizontal mirror** icon above a strip to reverse just that gradient. The button works without selecting a stop first. When the two edges share one strip, reversing it affects both edges. **Copy** then **Paste** duplicates the complete strip, including opacity, into the selected strip on this or another object in the same Inkscape process. The two copies are independent.
 8. Use the Node tool to reshape the path. Expand Power stroke to edit width handles. Use normal Inkscape undo and redo for edits.
+
+**High-quality rendering** is available in the development build. The v0.2.0 download predates this control. Before exporting a PNG from the GUI, enable it in any Power Gradient panel. It applies [adaptive supersampling](docs/adaptive-sampling.md) to the canvas and PNG exports for all open documents in this Inkscape instance. Clear it for faster editing. Inkscape starts with it off each time. Headless command-line exports use high quality automatically. The switch leaves the SVG, undo history and vector conversion settings unchanged.
 
 ![Inkscape 1.4.4 with the ribbon selected. The Path Effects dock shows Power stroke and Power Gradient with the third centerline stop selected at 32%.](docs/images/studio/editor.png)
 
@@ -183,6 +185,21 @@ The left column uses ordinary strokes. The right column uses editable PowerStrok
 
 Up to 32 stations share the same normalized arc lengths across all active interior strips. The editor keeps stations at least 0.1 percentage point apart and strips at least 0.5 point apart. Center ranges from 1% to 99%, subject to its neighbors. Linear interpolation between ordered stations preserves that order. Open paths hold the nearest position outside the keyed interval. Closed paths interpolate through the seam. If an open profile includes both 0% and 100%, the 0% station controls the closed seam. Match endpoint **colors** as well for a seamless loop. Reversing the path changes the travel direction and swaps the physical sides. Mirroring one gradient reverses only its stops.
 
+### Smooth positions and the unfolded editor
+
+These controls are in the **development build**. The v0.2.0 Fedora download predates them.
+
+In **Parallel gradients**, enable **Centerline** and expand **Strip positions → Position interpolation**. Choose **Linear** for straight travel between stations or **Smooth** to round a turn in the reflection. Linear remains the default for new paths and existing files. **Smooth shading** independently softens the colors. Switch either setting without changing the spine, widths, stations or stops.
+
+Click **Unfolded editor…** in Path Effects to open a resizable window. The horizontal scale runs from the first node to the last by distance along the spine. The top is the left edge looking along the path, the dashed 50% line is the spine, and the bottom is the right edge. Even a pointed tip has full height here. The checkerboard shows transparency. With only two strips, both edges stay fixed and you can edit their colors.
+
+- Click a line to select its strip. Cyan marks the active guide. Drag a **diamond** vertically to move one strip, or horizontally to move the shared station. The first movement locks the axis. Along and Across show the position. Use the docked controls for exact numbers.
+- Double-click empty space to insert a station at that distance. **Add station** uses the dock's **Add** rule, filling missing open endpoints first and then splitting the widest interval. Inserting a Smooth station preserves the curve. Moving it recalculates automatic tangents through the edited rows. **Remove station** deletes one shared row.
+- Drag a **circle** horizontally to move a color stop. Double-click a guide to add a stop. Use **Delete stop** or edit the selected color, opacity and offset in Path Effects. Station edits leave stops alone. Shared edges keep using their chosen source.
+- Press **Escape** during a drag to cancel. Release to record one step. Use **Ctrl+Z** and **Ctrl+Y** to undo and redo. Selecting another object closes the window. Open it again for the new selection. The guides and checkerboard never become SVG objects.
+
+For a worked example, run `python3 tests/positions.py` after building. Open `build/strips/fin-smooth.svg`, select the fin, then open the unfolded editor. Compare the fourth station at 62% along and 77% across in both modes. Try moving it toward the dark strip at 53%. The center stops at 53.5%. The [verification notes](docs/verification.md#smooth-positions-and-unfolded-editing) explain the clearance guarantee and export tolerances.
+
 ### Reuse a treatment
 
 Expand **Power Gradient presets & checks** above the effect list. Select a painted path, enter a unique name and click **Save current treatment**. Saving takes a snapshot. The source remains independent unless you explicitly link it.
@@ -207,6 +224,8 @@ Keep a live master as Inkscape SVG. Power Gradient leaves the original curve, wi
 | `powergradient-center`, `powergradient-right` | Document-local `#id` references to ordinary SVG linear gradients in `<defs>` |
 | `powergradient-inner-left`, `powergradient-inner-right` | Optional interior linear gradient references |
 | `strip_positions` | Whitespace-separated groups of four normalized values in the order along, inner left, center, inner right. Omission gives a centered constant profile |
+| `position_interpolation` | `linear` (also the default when missing) or `smooth`. Independent of `smooth_shading` |
+| `position_splits` | Optional normalized distances of inserted stations that subdivide an existing Smooth curve. Validated against the authored rows on load |
 | `powergradient-preset` | Explicit reference to a named treatment in the same document |
 | `preset_name`, `powergradient-primary` | Name and primary ramp on a preset definition in `<defs>` |
 | `use_center`, `edge_source` | Optional center strip and `independent`, `left` or `right` edge choice |

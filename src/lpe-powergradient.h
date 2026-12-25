@@ -2,10 +2,12 @@
 #pragma once
 
 #include <array>
+#include <cairo.h>
 #include <map>
 #include <memory>
 
 #include "live_effects/effect.h"
+#include "live_effects/powergradient-profile.h"
 #include "live_effects/parameter/bool.h"
 #include "live_effects/parameter/enum.h"
 #include "live_effects/parameter/hidden.h"
@@ -68,6 +70,7 @@ public:
     unsigned sourceLane(unsigned side) const;
     unsigned canvasLane() const { return sourceLane(canvasSide()); }
     static SPGradient *laneVector(SPPath *path, unsigned lane, bool edit);
+    double displayOffset(SPPath *path, unsigned lane, unsigned index, double authored) const;
     unsigned canvas_side = 0;
 
     static void applyPaint(SPStyle const &style, NRStyleData &drawing);
@@ -76,9 +79,28 @@ public:
 
 private:
     friend class PowerGradientEditor;
+    // Owned only for the duration of an unfolded drag. No XML or undo
+    // transaction until release, including when a vector needs to fork.
+    struct Preview {
+        SPPath *owner;
+        StripCurve::Profile keys;
+        unsigned lane = 5, stop = 0;
+        double offset = 0;
+        bool padded = false;
+    };
+    std::weak_ptr<Preview> preview;
+    static bool drawUnfolded(SPPath *, cairo_t *, double width, double height);
+    int selected_station = -1;
     std::shared_ptr<PowerGradientGeometry> beginEditing();
     std::weak_ptr<PowerGradientGeometry> geometry;
     void initialize(SPPath *path);
+    // Process-local display state, deliberately outside the SVG parameters.
+    static bool high_quality;
+    static sigc::signal<void> quality_changed;
+    auto_connection quality_connection;
+    void watchDisplayScale();
+    auto_connection scale_idle;
+    std::vector<auto_connection> scale_connections;
     EnumParam<unsigned> mapping;
     BoolParam reverse;
     BoolParam use_center, smooth;
@@ -90,19 +112,20 @@ private:
         using HiddenParam::HiddenParam;
         void param_update_default(char const *) override {}
     };
-    DocumentParam positions, preset, preset_name;
+    DocumentParam positions, interpolation, splits, preset, preset_name;
     mutable std::map<std::string, std::string> failures;
     bool overlay = false;
     friend class StripHandle;
     void addKnotHolderEntities(KnotHolder *, SPItem *) override;
     void addCanvasIndicators(SPLPEItem const *, std::vector<Geom::PathVector> &) override;
 public:
-    // One station shared by all interior lanes. The order is invariant
-    // under linear interpolation between successive stations.
-    using Station = std::array<double, 4>; // arc length, inner left, center, inner right
-    using Profile = std::vector<Station>;
+    using Station = StripCurve::Station;
+    using Profile = StripCurve::Profile;
     Profile profile() const;
-    void setProfile(Profile const &);
+    bool smoothPositions() const { return interpolation.get_value() == "smooth"; }
+    StripCurve positionCurve(bool closed) const;
+    std::set<double> subdivisions() const;
+    void setProfile(Profile const &, std::set<double> const &subdivisions = {});
     void setting(char const *key, std::string const &value);
     static Gtk::Widget *studio();
     static std::string command(Selection *, std::string const &);

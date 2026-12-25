@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="320" height="240">
+  <defs>
+    <linearGradient id="ink"><stop stop-color="#180b2a"/><stop offset="1" stop-color="#101933"/></linearGradient>
+    <linearGradient id="sun"><stop stop-color="#ffefbb"/><stop offset="1" stop-color="white"/></linearGradient>
+    <linearGradient id="fade"><stop stop-color="#11ccff" stop-opacity="0"/><stop offset="1" stop-color="#11ccff" stop-opacity=".5"/></linearGradient>
+    <linearGradient id="jump">
+      <stop stop-color="#ff1100"/><stop offset=".5" stop-color="#ff1100"/>
+      <stop offset=".5" stop-color="#0033ff"/><stop offset="1" stop-color="#0033ff"/>
+    </linearGradient>
+    <inkscape:path-effect id="pin" effect="powergradient" lpeversion="1" is_visible="true" mapping="parallel"
+      powergradient-right="#ink" powergradient-center="#sun" use_center="true"
+      powergradient-inner-left="#ink" powergradient-inner-right="#ink"
+      strip_positions="0 .4 .5 .6  .5 .495 .5 .505  1 .45 .5 .55"/>
+    <inkscape:path-effect id="alpha" effect="powergradient" lpeversion="1" is_visible="true" mapping="parallel"
+      powergradient-right="#fade" powergradient-center="#sun" use_center="true" strip_positions=".5 .1 .18 .5"/>
+    <inkscape:path-effect id="hard" effect="powergradient" lpeversion="1" is_visible="true" mapping="along"/>
+    <inkscape:path-effect id="thread" effect="powergradient" lpeversion="1" is_visible="true" mapping="parallel" powergradient-right="#sun"/>
+  </defs>
+  <g fill="none">
+    <path id="narrow" d="M10 36 H310" inkscape:original-d="M10 36 H310" inkscape:path-effect="#pin" stroke="url(#ink)" stroke-width="54"/>
+    <path id="translucent" d="M10 95 H310" inkscape:original-d="M10 95 H310" inkscape:path-effect="#alpha" stroke="url(#fade)" stroke-width="40" stroke-opacity=".8"/>
+    <path id="sharp" d="M10 137 H310" inkscape:original-d="M10 137 H310" inkscape:path-effect="#hard" stroke="url(#jump)" stroke-width="18"/>
+    <path id="slanted" d="M0 0 H240" inkscape:original-d="M0 0 H240" inkscape:path-effect="#pin" stroke="url(#ink)" stroke-width="43" transform="translate(15 170) rotate(10) scale(1.2 .63)"/>
+    <path id="thin" d="M12 226 L305 155" inkscape:original-d="M12 226 L305 155" inkscape:path-effect="#thread" stroke="url(#ink)" stroke-width=".84"/>
+  </g>
+</svg>

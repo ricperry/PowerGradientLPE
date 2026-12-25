@@ -9,6 +9,11 @@
 #include <gtkmm/checkbutton.h>
 #include <gtkmm/comboboxtext.h>
 #include <gtkmm/grid.h>
+#include <gtkmm/drawingarea.h>
+#include <gtkmm/window.h>
+#include <cmath>
+#include <iomanip>
+#include <sstream>
 #include <gtkmm/label.h>
 #include <gtkmm/spinbutton.h>
 
@@ -182,7 +187,7 @@ void assignPaint(SPPath *path, SPGradient *vector)
 
 void copySettings(XML::Node *from, XML::Node *to)
 {
-    for (auto key : {"mapping", "reverse", "smooth_shading", "use_center", "edge_source", "strip_positions"}) {
+    for (auto key : {"mapping", "reverse", "smooth_shading", "use_center", "edge_source", "strip_positions", "position_interpolation", "position_splits"}) {
         to->setAttribute(key, from->attribute(key));
     }
 }
@@ -284,6 +289,7 @@ std::string LPEPowerGradient::command(Selection *selection, std::string const &c
         auto pg = treatment(targets.front());
         if (!pg || targets.size() != 1) return _("Select one Power Gradient path.");
         targets.front()->forkPathEffectsIfNecessary(1, false, true);
+        treatment(targets.front())->setting("position_splits", "");
         treatment(targets.front())->setting("strip_positions", name);
         return undo(_("Moved Power Gradient strips"));
     }
@@ -428,6 +434,8 @@ class PowerGradientEditor final : public Gtk::Box {
     Gtk::Box edge_row{Gtk::ORIENTATION_HORIZONTAL, 5};
     Gtk::CheckButton center{_("Centerline")};
     Gtk::CheckButton smooth{_("Smooth shading")};
+    Gtk::CheckButton quality{_("High-quality rendering")};
+    auto_connection quality_connection;
     Gtk::Button create{_("Create linear gradient")};
     Gtk::Box controls{Gtk::ORIENTATION_VERTICAL, 4};
     std::array<Gtk::Label, 5> labels;
@@ -440,19 +448,28 @@ class PowerGradientEditor final : public Gtk::Box {
     Gtk::Label selected, warning, linked;
     Gtk::Expander layout{_("Strip positions")};
     Gtk::CheckButton left{_("Inner left")}, right{_("Inner right")}, overlay{_("Show geometry concerns")};
-    Gtk::ComboBoxText lane, station;
+    Gtk::ComboBoxText lane, station, interpolation;
     Gtk::SpinButton along, across;
     Gtk::Button insert{_("Add")}, erase_key{_("Remove")}, reset{_("Center")};
+    class Unfolded;
+    std::unique_ptr<Unfolded> unfolded;
+    Gtk::Button open{_("Unfolded editor…")};
+    void openUnfolded();
+    void refreshUnfolded();
     size_t key = 0;
     int slot = 2;
     std::string last_scope, last_positions;
     unsigned handle_layout = 0;
+    bool handles_previewed = false;
 
     void refreshHandles(PG *pg, bool three) {
         unsigned shape = three ? 4*pg->profile().size() + (pg->inner_left.get() ? 1 : 0)
                                                          + (pg->inner_right.get() ? 2 : 0) : 0;
         auto value = pg->positions.get_value().raw();
-        if (handle_layout == shape && value == last_positions) return;
+        auto p = pg->preview.lock();
+        bool dragging = p && !p->keys.empty();
+        if (!dragging && !handles_previewed && handle_layout == shape && value == last_positions) return;
+        handles_previewed = dragging;
         bool rebuild = shape != handle_layout;
         handle_layout = shape;
         last_positions = value;
@@ -475,7 +492,7 @@ class PowerGradientEditor final : public Gtk::Box {
     unsigned active = 0;
     unsigned index = 0;
     bool updating = false;
-    auto_connection released, modified, picking, idle, selection_changed;
+    auto_connection released, modified, picking, idle, selection_changed, external;
 
     PG *effect() const {
         return path ? dynamic_cast<PG *>(path->getFirstPathEffectOfType(POWERGRADIENT)) : nullptr;
@@ -546,7 +563,14 @@ class PowerGradientEditor final : public Gtk::Box {
         return curve && !curve->get_pathvector().empty() && curve->get_pathvector().front().closed();
     }
 
+    PG::Profile visibleKeys() const {
+        auto pg = effect();
+        if (auto p = pg->preview.lock(); p && p->owner == path && !p->keys.empty()) return p->keys;
+        return pg->profile();
+    }
+
     void syncLayout(PG *pg) {
+        interpolation.set_active(pg->smoothPositions() ? 1 : 0);
         left.set_active(pg->inner_left.get());
         right.set_active(pg->inner_right.get());
         if ((slot == 1 && !left.get_active()) || (slot == 3 && !right.get_active())) slot = 2;
@@ -555,7 +579,7 @@ class PowerGradientEditor final : public Gtk::Box {
         lane.append("2", _("Center"));
         if (right.get_active()) lane.append("3", _("Inner right"));
         lane.set_active_id(std::to_string(slot));
-        auto keys = pg->profile();
+        auto keys = visibleKeys();
         key = std::min(key, keys.size()-1);
         station.remove_all();
         for (size_t i = 0; i < keys.size(); ++i) station.append(std::to_string(i+1));
@@ -565,13 +589,15 @@ class PowerGradientEditor final : public Gtk::Box {
         across.set_sensitive(!seam);
         across.set_tooltip_text(seam ? _("Station 1 controls this closed seam. Move Along below 100% to separate it.")
                                      : _("Measured from the left edge. 50% follows the spine."));
-        auto low = key ? keys[key-1][0]+.001 : 0.;
-        auto high = key+1 < keys.size() ? keys[key+1][0]-.001 : closed() ? .999 : 1.;
-        along.set_range(100*std::min(low,k[0]), 100*std::max(high,k[0]));
+        auto bounds = [&](int axis) {
+            return StripCurve::range(keys, seam && axis ? 0 : key, axis, closed(), left.get_active(), right.get_active());
+        };
+        auto [start, end] = bounds(0);
+        along.set_range(100*start, 100*end);
         along.set_value(100*k[0]);
         if (seam) k = keys.front();
-        across.set_range(slot == 1 ? .5 : slot == 2 && !left.get_active() ? 1. : 100*k[slot-1]+.5,
-                         slot == 3 ? 99.5 : slot == 2 && !right.get_active() ? 99. : 100*k[slot+1]-.5);
+        auto [low, high] = bounds(slot);
+        across.set_range(100*low, 100*high);
         across.set_value(100*k[slot]);
         insert.set_sensitive(keys.size() < 32);
         erase_key.set_sensitive(keys.size() > 1);
@@ -597,10 +623,44 @@ class PowerGradientEditor final : public Gtk::Box {
         done(on ? _("Insert interior strip") : _("Remove interior strip"));
     }
 
+    void addStation(double u) {
+        auto pg = effect();
+        if (!pg) return;
+        auto keys = pg->profile();
+        if (keys.size() >= 32 || u < 0 || u > 1) return;
+        for (auto const &k : keys) {
+            double d = std::abs(k[0]-u);
+            if (std::min(d, closed() ? 1-d : d) < StripCurve::step-1e-12) return;
+        }
+        auto curve = pg->positionCurve(closed());
+        auto marks = pg->subdivisions();
+        auto it = std::lower_bound(keys.begin(), keys.end(), u, [](auto k, double x){ return k[0] < x; });
+        if (active == 0 || active == 2) choose(1,0);
+        key = it-keys.begin();
+        keys.insert(it, curve.at(u));
+        if (curve.smooth) marks.insert(u);
+        privateEffect();
+        effect()->setProfile(keys, marks);
+        done(_("Add strip station"));
+    }
+
     void makeLayout() {
         controls.pack_start(layout, Gtk::PACK_SHRINK);
         auto box = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL, 3);
         layout.add(*box);
+        auto &method = row(*box);
+        method.pack_start(*Gtk::make_managed<Gtk::Label>(_("Position interpolation")), Gtk::PACK_SHRINK);
+        interpolation.append(_("Linear"));
+        interpolation.append(_("Smooth"));
+        method.pack_start(interpolation);
+        interpolation.signal_changed().connect([this] {
+            if (updating || !effect()) return;
+            bool cubic = interpolation.get_active_row_number() == 1;
+            if (cubic == effect()->smoothPositions()) return;
+            privateEffect();
+            effect()->setting("position_interpolation", cubic ? "smooth" : "linear");
+            done(_("Change position interpolation"));
+        });
         auto &extra = row(*box);
         extra.pack_start(left);
         extra.pack_start(right);
@@ -632,7 +692,9 @@ class PowerGradientEditor final : public Gtk::Box {
                 privateEffect();
                 auto profile = effect()->profile();
                 if (key >= profile.size()) return;
-                profile[key][spin == &along ? 0 : slot] = spin->get_value()/100;
+                auto axis = spin == &along ? 0 : slot;
+                StripCurve::move(profile, key, axis, spin->get_value()/100, closed(),
+                                 left.get_active(), right.get_active());
                 effect()->setProfile(profile);
                 DocumentUndo::maybeDone(path->document, spin == &along ? "pg:along" : "pg:across",
                                         _("Position strip"), "dialog-path-effects");
@@ -652,41 +714,27 @@ class PowerGradientEditor final : public Gtk::Box {
         });
         insert.signal_clicked().connect([this] {
             if (!effect()) return;
-            privateEffect();
-            auto profile = effect()->profile();
-            auto copy = profile.front();
-            key = 0;
-            if (!closed() && copy[0] >= .001) copy[0] = 0;
-            else if (!closed() && profile.back()[0] <= .999) {
-                key = profile.size();
-                copy = profile.back();
-                copy[0] = 1;
-            } else {
-                double widest = 0;
-                for (size_t i = 1; i < profile.size()+closed(); ++i) {
-                    auto a = profile[i-1], b = profile[i%profile.size()];
-                    if (i == profile.size()) b[0] += 1;
-                    if (b[0]-a[0] <= widest) continue;
-                    widest = b[0]-a[0];
-                    key = i;
-                    for (int j = 0; j <= 3; ++j) copy[j] = (a[j]+b[j])/2;
-                }
-                if (copy[0] >= 1) {
-                    copy[0] -= 1;
-                    key = 0;
-                }
+            auto keys = effect()->profile();
+            if (!closed() && keys.front()[0] >= .001) return addStation(0);
+            if (!closed() && keys.back()[0] <= .999) return addStation(1);
+            double widest = 0, u = 0;
+            for (size_t i = 1; i < keys.size()+closed(); ++i) {
+                double a = keys[i-1][0], b = keys[i%keys.size()][0]+(i == keys.size());
+                if (b-a <= widest) continue;
+                widest = b-a;
+                u = (a+b)/2;
             }
-            profile.insert(profile.begin()+key, copy);
-            effect()->setProfile(profile);
-            done(_("Add strip station"));
+            addStation(u >= 1 ? u-1 : u);
         });
         erase_key.signal_clicked().connect([this] {
             if (!effect()) return;
             privateEffect();
             auto profile = effect()->profile();
             if (profile.size() <= 1 || key >= profile.size()) return;
+            auto marks = effect()->subdivisions();
+            marks.erase(profile[key][0]);
             profile.erase(profile.begin()+key);
-            effect()->setProfile(profile);
+            effect()->setProfile(profile, marks);
             done(_("Remove strip station"));
         });
         reset.signal_clicked().connect([this] {
@@ -708,7 +756,8 @@ class PowerGradientEditor final : public Gtk::Box {
 
     void sync() {
         auto pg = effect();
-        if (!pg || updating) return;
+        if (!pg) return refreshUnfolded();
+        if (updating) return;
         updating = true;
         mapping.set_active_id(pg->mapping.param_getSVGValue());
         center.set_active(pg->use_center);
@@ -725,6 +774,12 @@ class PowerGradientEditor final : public Gtk::Box {
         create.set_visible(!available);
         refreshHandles(pg, three);
         layout.set_visible(three);
+        open.set_visible(parallel);
+        if (pg->selected_station >= 0) {
+            key = pg->selected_station;
+            pg->selected_station = -1;
+        }
+        activate(pg->canvasLane());
         if (three) syncLayout(pg);
         overlay.set_active(pg->overlay);
         if (last_scope != pg->preset.get_value().raw()) {
@@ -773,6 +828,7 @@ class PowerGradientEditor final : public Gtk::Box {
             remove.set_sensitive(g->getStopCount() > 2);
             paste.set_sensitive(!clipboard.empty());
         }
+        refreshUnfolded();
         updating = false;
     }
 
@@ -890,6 +946,18 @@ public:
         mode.pack_start(mapping);
         pack_start(smooth, Gtk::PACK_SHRINK);
         smooth.set_tooltip_text(_("Soften highlights at stops and along the centerline. Coincident stops stay sharp."));
+        pack_start(quality, Gtk::PACK_SHRINK);
+        quality.set_tooltip_text(_("Enable adaptive supersampling for all Power Gradients in all open documents. "
+                                   "This may slow editing. Enable before exporting artwork."));
+        quality.set_active(PG::high_quality);
+        quality.signal_toggled().connect([this] {
+            if (quality.get_active() == PG::high_quality) return;
+            PG::high_quality = quality.get_active();
+            PG::quality_changed.emit();
+        });
+        quality_connection = PG::quality_changed.connect([this] {
+            quality.set_active(PG::high_quality);
+        });
         pack_start(create, Gtk::PACK_SHRINK);
         pack_start(controls, Gtk::PACK_SHRINK);
         edge_row.pack_start(*Gtk::make_managed<Gtk::Label>(_("Edge colors")), Gtk::PACK_SHRINK);
@@ -899,6 +967,9 @@ public:
         edge_row.pack_start(edges);
         controls.pack_start(edge_row, Gtk::PACK_SHRINK);
         edges.set_tooltip_text(_("Link both edges to one gradient. Independent restores the saved colors."));
+        controls.pack_start(open, Gtk::PACK_SHRINK);
+        open.set_no_show_all(true);
+        open.signal_clicked().connect(sigc::mem_fun(*this, &PowerGradientEditor::openUnfolded));
         makeLayout();
         labels[3].set_text(_("Inner left"));
         labels[4].set_text(_("Inner right"));
@@ -1044,7 +1115,8 @@ public:
                 if (sender != this) followSelection(desktop, stop);
             });
         }
-        released = path->connectRelease([this](SPObject *) { path = nullptr; set_sensitive(false); });
+        external = INKSCAPE.signal_external_change.connect([this]{ schedule(); });
+        released = path->connectRelease([this](SPObject *) { path = nullptr; set_sensitive(false); refreshUnfolded(); });
         modified = path->connectModified([this](SPObject *, unsigned) { schedule(); });
         show_all_children();
         controls.show_all_children();
@@ -1052,6 +1124,407 @@ public:
         sync();
     }
 };
+
+// Transient view of the current panel. All committed edits go through the
+// panel's normal selection, copy-on-write, preset and undo operations.
+class PowerGradientEditor::Unfolded final : public Gtk::Window {
+    PowerGradientEditor &panel;
+    auto_connection selection;
+    Gtk::DrawingArea view;
+    Gtk::ComboBoxText method;
+    Gtk::Label values;
+    Gtk::Button add_key{_("Add station")}, remove_key{_("Remove station")}, delete_stop{_("Delete stop")};
+    enum class Kind { None, Guide, Station, Stop };
+    struct Handle {
+        Kind kind = Kind::None;
+        unsigned side = 0, number = 0;
+        double x = 0, y = 0;
+        uint32_t color = 0;
+    };
+    std::vector<Handle> handles;
+    std::shared_ptr<PG::Preview> preview;
+    Handle drag;
+    double start_x = 0, start_y = 0, start_offset = 0;
+    int axis = 0;
+    static constexpr double x0 = 56, y0 = 43;
+    double width() const { return view.get_allocated_width()-x0-26; }
+    double height() const { return view.get_allocated_height()-y0-34; }
+    static bool interiorSide(unsigned side) { return side != 0 && side != 2; }
+    static int column(unsigned side) {
+        constexpr int positions[] = {0,2,4,1,3};
+        return positions[side];
+    }
+    double along(double u) const { return panel.effect()->reverse ? 1-u : u; }
+    StripCurve curve() const {
+        auto pg = panel.effect();
+        if (preview && !preview->keys.empty()) return StripCurve(preview->keys, pg->smoothPositions(), panel.closed());
+        return pg->positionCurve(panel.closed());
+    }
+    static double across(StripCurve const &c, unsigned side, double u) {
+        if (side == 0 || side == 2) return side/2.;
+        return c.at(u)[column(side)];
+    }
+    double offsetOf(unsigned lane, unsigned i, SPStop *stop) const {
+        return panel.effect()->displayOffset(panel.path, lane, i, stop->offset);
+    }
+
+    bool draw(Cairo::RefPtr<Cairo::Context> const &ctx) {
+        auto pg = panel.effect();
+        auto w = width(), h = height();
+        handles.clear();
+        if (!pg || w <= 0 || h <= 0) return true;
+        auto cr = ctx->cobj();
+        cairo_translate(cr, x0, y0);
+        auto ink = [&](double v, double a = 1.) { cairo_set_source_rgba(cr,v,v,v,a); };
+        auto accent = [&] { cairo_set_source_rgb(cr,.12,.89,1.); };
+        auto line = [&](double x, double y, double a, double b) {
+            cairo_move_to(cr,x,y);
+            cairo_line_to(cr,a,b);
+            cairo_stroke(cr);
+        };
+        ink(.14);
+        cairo_paint(cr);
+        cairo_save(cr);
+        cairo_rectangle(cr,0,0,w,h);
+        cairo_clip(cr);
+        for (int j = 0; j < h; j += 10) for (int i = 0; i < w; i += 10) {
+            ink((i+j)%20 ? .6 : .78);
+            cairo_rectangle(cr,i,j,10,10);
+            cairo_fill(cr);
+        }
+        bool painted = PG::drawUnfolded(panel.path,cr,w,h);
+        cairo_restore(cr);
+        if (!painted) {
+            ink(0);
+            cairo_move_to(cr,20,h/2);
+            cairo_show_text(cr,_("Check the live effect and its fallback message in Path Effects."));
+            return true;
+        }
+        cairo_set_line_width(cr,1);
+        cairo_set_font_size(cr,12);
+        auto label = [&](int percent, double x, double y) {
+            auto text = std::to_string(percent)+"%";
+            cairo_text_extents_t ext;
+            cairo_text_extents(cr,text.c_str(),&ext);
+            ink(.94);
+            cairo_move_to(cr,x-ext.width/2,y);
+            cairo_show_text(cr,text.c_str());
+        };
+        for (int i = 0; i <= 10; ++i) {
+            double x = w*i/10;
+            label(10*i,x,-26);
+            ink(1,.17);
+            line(x,0,x,h);
+        }
+        double dash[] = {5,4};
+        cairo_set_dash(cr,dash,2,0);
+        for (int i = 0; i <= 4; ++i) {
+            double y = h*i/4;
+            label(25*i,-30,y+4);
+            ink(0,i == 2 ? .6 : .13);
+            line(0,y,w,y);
+            ink(1,i == 2 ? .8 : .17);
+            line(0,y+1,w,y+1);
+        }
+        cairo_set_dash(cr,nullptr,0,0);
+        auto keys = panel.visibleKeys();
+        auto c = curve();
+        auto selected = pg->canvasSide();
+        std::set<double> samples;
+        for (int i=0; i<w; i+=2) samples.insert(i/w);
+        samples.insert(1.);
+        for (auto const &k : keys) samples.insert(along(k[0]));
+        c.probes(samples,pg->reverse);
+        auto guide = [&](unsigned side) {
+            auto lane = pg->sourceLane(side);
+            auto g = panel.vector(lane);
+            if (!g || (interiorSide(side) && !pg->use_center)) return;
+            bool current = side == selected;
+            cairo_new_path(cr);
+            for (double t : samples) cairo_line_to(cr,w*t,h*across(c,side,along(t)));
+            ink(0,.62);
+            cairo_set_line_width(cr,current ? 3.8 : 2.6);
+            cairo_stroke_preserve(cr);
+            if (current) accent();
+            else ink(1,.88);
+            cairo_set_line_width(cr,current ? 2. : 1.);
+            cairo_stroke(cr);
+            if (interiorSide(side)) for (unsigned i=0; i<keys.size(); ++i) {
+                auto u = keys[i][0];
+                if (u == 1 && panel.closed() && keys.front()[0] == 0) continue;
+                handles.push_back({Kind::Station,side,i,w*along(u),h*across(c,side,u)});
+            }
+            unsigned i=0;
+            for (auto stop = sp_get_nth_stop(g,0); stop; stop = stop->getNextStop(), ++i) {
+                double u = offsetOf(lane,i,stop), x = w*along(u), y = h*across(c,side,u);
+                // Keep swatches on a consistent side of their strip as
+                // they travel across the spine. The edge swatches sit outside.
+                double dy = side == 0 || side == 1 || side == 3 ? -15 : 15;
+                // Separate the two swatches of a hard stop without
+                // changing either offset or the color of the jump.
+                if (auto prev = stop->getPrevStop(); prev && prev->offset == stop->offset) {
+                    dy = y+2*dy > h+20 || y+2*dy < -20 ? -dy : 2*dy;
+                }
+                ink(0,.72);
+                cairo_set_line_width(cr,3);
+                line(x,y,x,y+dy);
+                ink(1);
+                cairo_set_line_width(cr,1);
+                line(x,y,x,y+dy);
+                handles.push_back({Kind::Stop,side,i,x,y+dy,stop->get_rgba32()});
+            }
+        };
+        for (unsigned side : {0u,3u,1u,4u,2u}) if (side != selected) guide(side);
+        guide(selected);
+        for (auto a : handles) {
+            bool current = a.side == selected;
+            bool focus = current && a.number == (a.kind == Kind::Station ? panel.key : panel.index);
+            double r = focus ? 7 : current ? 6 : 5;
+            if (a.kind == Kind::Station) {
+                cairo_move_to(cr,a.x-r,a.y);
+                cairo_line_to(cr,a.x,a.y-r);
+                cairo_line_to(cr,a.x+r,a.y);
+                cairo_line_to(cr,a.x,a.y+r);
+                cairo_close_path(cr);
+                if (current) accent(); else ink(.98);
+            } else {
+                cairo_arc(cr,a.x,a.y,r,0,2*G_PI);
+                cairo_set_source_rgb(cr,(a.color>>24)/255.,((a.color>>16)&255)/255.,((a.color>>8)&255)/255.);
+            }
+            cairo_fill_preserve(cr);
+            ink(0,.88);
+            cairo_set_line_width(cr,3.5);
+            cairo_stroke_preserve(cr);
+            if (focus) accent(); else ink(1.);
+            cairo_set_line_width(cr,focus ? 2.2 : 1.);
+            cairo_stroke(cr);
+        }
+        return true;
+    }
+
+    Handle hit(double x, double y) const {
+        Handle result;
+        double best = 10;
+        auto pg = panel.effect();
+        for (auto const &a : handles) {
+            auto d = std::hypot(x-a.x,y-a.y);
+            if (d <= best) { result = a; best = d; }
+        }
+        if (result.kind != Kind::None || x < 0 || x > width()) return result;
+        auto c = curve();
+        for (unsigned side : {0u,3u,1u,4u,2u}) {
+            if ((interiorSide(side) && !pg->use_center) || !panel.vector(pg->sourceLane(side))) continue;
+            auto d = std::abs(y-height()*across(c,side,along(x/width())));
+            if (d < best) { result = {Kind::Guide,side}; best = d; }
+        }
+        return result;
+    }
+
+    bool press(GdkEventButton *e) {
+        auto pg = panel.effect();
+        if (e->button != 1 || !pg) return false;
+        view.grab_focus();
+        start_x = e->x-x0;
+        start_y = e->y-y0;
+        auto a = hit(start_x,start_y);
+        if (e->type == GDK_2BUTTON_PRESS) {
+            finish(false);
+            double u = along(std::clamp(start_x/width(),0.,1.));
+            if (a.kind == Kind::Guide) panel.add(pg->sourceLane(a.side),u);
+            else if (a.kind == Kind::None && pg->use_center && start_y >= 0 && start_y <= height()
+                     && start_x >= 0 && start_x <= width()) panel.addStation(u);
+            return true;
+        }
+        if (e->type != GDK_BUTTON_PRESS || a.kind == Kind::None) return true;
+        // An earlier draw may still be queued after a canvas edit.
+        if (a.kind == Kind::Station && a.number >= pg->profile().size()) return true;
+        pg->canvas_side = a.side;
+        auto lane = pg->sourceLane(a.side);
+        if (a.kind == Kind::Station) panel.key = a.number;
+        if (a.kind != Kind::Guide) drag = a;
+        panel.choose(lane, a.kind == Kind::Stop ? a.number : lane == panel.active ? panel.index : 0);
+        if (a.kind == Kind::Guide) return true;
+        if (a.kind == Kind::Stop) {
+            auto g = panel.vector(lane);
+            auto stop = g ? sp_get_nth_stop(g,a.number) : nullptr;
+            if (!stop) return finish(false);
+            start_offset = stop->offset;
+        }
+        axis = 0;
+        return true;
+    }
+
+    bool motion(GdkEventMotion *e) {
+        auto pg = panel.effect();
+        if (!pg || drag.kind == Kind::None) return false;
+        double dx = e->x-x0-start_x, dy = e->y-y0-start_y;
+        if (!axis) {
+            if (std::hypot(dx,dy) < 2) return true;
+            axis = std::abs(dx) > std::abs(dy) ? 1 : 2;
+            preview = std::make_shared<PG::Preview>();
+            preview->owner = panel.path;
+            pg->preview = preview;
+        }
+        double du = (pg->reverse ? -dx : dx)/width();
+        if (drag.kind == Kind::Station) {
+            auto keys = pg->profile();
+            if (drag.number >= keys.size()) return finish(false);
+            auto &k = keys[drag.number];
+            auto j = axis == 1 ? 0 : column(drag.side);
+            StripCurve::move(keys, drag.number, j, k[j]+(axis == 1 ? du : dy/height()),
+                             panel.closed(), pg->inner_left.get(), pg->inner_right.get());
+            preview->keys = std::move(keys);
+        } else {
+            auto lane = pg->sourceLane(drag.side);
+            auto g = panel.vector(lane);
+            auto stop = g ? sp_get_nth_stop(g,drag.number) : nullptr;
+            if (!stop) return finish(false);
+            auto prev = stop->getPrevStop(), next = stop->getNextStop();
+            double low = prev ? prev->offset : 0., high = next ? next->offset : 1.;
+            if (low > high) return finish(false);
+            preview->offset = std::clamp(start_offset+du,low,high);
+            panel.strips[lane].preview_offset(drag.number, preview->offset);
+            preview->lane = lane;
+            preview->stop = drag.number;
+            preview->padded = sp_get_nth_stop(g,0)->offset > 0;
+        }
+        panel.path->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
+        panel.schedule();
+        return true;
+    }
+
+    bool finish(bool commit) {
+        drag = {};
+        auto p = std::move(preview);
+        if (!p) return true;
+        if (p->lane < 5) panel.strips[p->lane].clear_preview();
+        if (!panel.effect()) return true;
+        panel.effect()->preview.reset();
+        panel.path->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
+        if (commit && !p->keys.empty() && p->keys != panel.effect()->profile()) {
+            panel.privateEffect();
+            panel.effect()->setProfile(p->keys);
+            panel.done(_("Position strip"));
+        } else if (commit && p->lane < 5) {
+            DocumentUndo::resetKey(panel.path->document);
+            panel.move(p->lane,p->stop,p->offset);
+            DocumentUndo::resetKey(panel.path->document);
+        }
+        panel.schedule();
+        return true;
+    }
+
+    bool keyboard(GdkEventKey *e) {
+        if (!panel.effect()) return false;
+        if (e->keyval == GDK_KEY_Escape) {
+            if (drag.kind != Kind::None) finish(false); else hide();
+            return true;
+        }
+        auto key = gdk_keyval_to_lower(e->keyval);
+        if ((e->state & GDK_CONTROL_MASK) && (key == GDK_KEY_z || key == GDK_KEY_y)) {
+            finish(false);
+            auto doc = panel.path->document;
+            if (key == GDK_KEY_y || (e->state & GDK_SHIFT_MASK)) DocumentUndo::redo(doc);
+            else DocumentUndo::undo(doc);
+            return true;
+        }
+        return false;
+    }
+
+public:
+    explicit Unfolded(PowerGradientEditor &editor) : panel(editor) {
+        PG::quality_changed.connect(sigc::mem_fun(view, &Gtk::Widget::queue_draw));
+        if (auto desktop = SP_ACTIVE_DESKTOP) {
+            selection = desktop->getSelection()->connectChangedFirst([this](Selection *changed) {
+                if (changed->singleItem() != panel.path) hide();
+            });
+        }
+        set_title(_("Power Gradient — Unfolded editor"));
+        set_default_size(900,500);
+        if (auto parent = dynamic_cast<Gtk::Window *>(panel.get_toplevel())) set_transient_for(*parent);
+        auto box = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_VERTICAL,8);
+        box->set_border_width(10);
+        add(*box);
+        auto &bar = panel.row(*box);
+        bar.pack_start(*Gtk::make_managed<Gtk::Label>(_("Position interpolation")),Gtk::PACK_SHRINK);
+        method.append(_("Linear"));
+        method.append(_("Smooth"));
+        bar.pack_start(method,Gtk::PACK_SHRINK);
+        bar.pack_start(add_key,Gtk::PACK_SHRINK);
+        bar.pack_start(remove_key,Gtk::PACK_SHRINK);
+        bar.pack_start(delete_stop,Gtk::PACK_SHRINK);
+        auto close = Gtk::make_managed<Gtk::Button>(_("Close"));
+        bar.pack_end(*close,Gtk::PACK_SHRINK);
+        box->pack_start(view);
+        view.set_size_request(480,210);
+        view.set_can_focus(true);
+        view.add_events(Gdk::BUTTON_PRESS_MASK | Gdk::BUTTON_RELEASE_MASK | Gdk::BUTTON1_MOTION_MASK);
+        view.signal_grab_broken_event().connect([this](GdkEventGrabBroken *){ return finish(false); });
+        view.signal_draw().connect(sigc::mem_fun(*this,&Unfolded::draw));
+        view.signal_button_press_event().connect(sigc::mem_fun(*this,&Unfolded::press));
+        view.signal_motion_notify_event().connect(sigc::mem_fun(*this,&Unfolded::motion));
+        view.signal_button_release_event().connect([this](GdkEventButton *e){ return e->button == 1 && finish(true); });
+        signal_key_press_event().connect(sigc::mem_fun(*this,&Unfolded::keyboard),false);
+        signal_hide().connect([this]{ finish(false); });
+        close->signal_clicked().connect([this]{ hide(); });
+        method.signal_changed().connect([this] {
+            if (!panel.updating) panel.interpolation.set_active(method.get_active_row_number());
+        });
+        add_key.signal_clicked().connect([this]{ panel.insert.clicked(); });
+        remove_key.signal_clicked().connect([this]{ panel.erase_key.clicked(); });
+        delete_stop.signal_clicked().connect([this]{ panel.remove.clicked(); });
+        box->pack_start(values,Gtk::PACK_SHRINK);
+        auto help = Gtk::make_managed<Gtk::Label>(_("Drag diamonds along or across. Drag circles to move stops. Double-click a line to add a stop or the field to add a station."));
+        help->set_line_wrap(true);
+        help->set_max_width_chars(88);
+        help->set_justify(Gtk::JUSTIFY_CENTER);
+        box->pack_start(*help,Gtk::PACK_SHRINK);
+        show_all_children();
+    }
+
+    void refresh() {
+        auto pg = panel.effect();
+        if (!pg || pg->mapping != PG::PARALLEL || !panel.vector(0)) return hide();
+        auto side = pg->canvasSide();
+        auto g = panel.vector(panel.active);
+        auto stop = g ? sp_get_nth_stop(g,panel.index) : nullptr;
+        if (!stop) return hide();
+        auto keys = panel.visibleKeys();
+        auto name = side == 1 ? panel.center.get_label() : panel.labels[side].get_text();
+        auto offset = offsetOf(panel.active,panel.index,stop);
+        panel.offset.set_value(offset*100);
+        bool interior = interiorSide(side);
+        double u = interior && drag.kind != Kind::Stop ? keys[panel.key][0] : offset;
+        std::ostringstream info;
+        info << std::fixed << std::setprecision(2) << name;
+        if (interior && drag.kind != Kind::Stop) info << "    " << _("Station") << " " << panel.key+1;
+        info << "    " << _("Along") << " " << 100*along(u) << "%    " << _("Across") << " "
+             << 100*across(curve(),side,u) << "%      " << _("Stop") << " " << panel.index+1
+             << "    " << _("Offset") << " " << 100*offset << "%";
+        values.set_text(info.str());
+        method.set_active(pg->smoothPositions() ? 1 : 0);
+        method.set_sensitive(pg->use_center);
+        add_key.set_sensitive(pg->use_center && keys.size() < 32);
+        remove_key.set_sensitive(pg->use_center && keys.size() > 1);
+        delete_stop.set_sensitive(panel.remove.get_sensitive());
+        view.queue_draw();
+    }
+};
+
+void PowerGradientEditor::openUnfolded()
+{
+    if (!effect()) return;
+    if (!unfolded) unfolded = std::make_unique<Unfolded>(*this);
+    unfolded->show();
+    sync();
+    unfolded->present();
+}
+
+void PowerGradientEditor::refreshUnfolded()
+{
+    if (unfolded && unfolded->get_visible()) unfolded->refresh();
+}
+
 
 Gtk::Widget *LPEPowerGradient::newWidget()
 {

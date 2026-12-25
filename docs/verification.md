@@ -14,8 +14,33 @@ python3 tests/verify.py
 # Focused checks, also included above
 python3 tests/taper.py --inkscape "$PWD/build/native/bin/inkscape"
 python3 tests/strips.py
+python3 tests/positions.py
 build/native/bin/inkscape build/strips/broken.svg --actions='power-gradient-studio:find' -o build/strips/diagnostic.png
 ```
+
+### Smooth positions and unfolded editing
+
+The [native coefficient test](../tests/profile.cpp) and [render test](../tests/positions.py) use the same [strip evaluator](../src/powergradient-profile.h) as the live effect. The focused command compiles the coefficient test with C++20 and generates original SVG cases in `build/strips/`. It needs no external illustration.
+
+#### Why the strips stay apart
+
+Write the ordered positions at a station as `y[0] = 0 < y[1] < y[2] < y[3] < y[4] = 1`. The center stays within 1–99%. A missing interior guide has no paint of its own. Normalized distance is shared by every strip, including on a variable-width path.
+
+1. For each interior strip, start with a weighted harmonic mean of the adjacent secants using the actual interval lengths (PCHIP). A change of sign or a flat interval gives a zero tangent. Boundary endpoints use their one-sided secant. An open hold joins with zero slope. A closed path includes the wrap interval and uses a single tangent at each station, including the seam.
+2. For a pair of neighbors let `s = y[k] - y[k-1] - 0.005`. Let `h` be the incoming length and `g` the outgoing length. The incoming controls are `y - h*m/3` and outgoing controls are `y + g*m/3`. Require `-3*s/g ≤ m[k] - m[k-1] ≤ 3*s/h`, omitting the bound for a missing interval. Both edge slopes are zero. Each other slope may shrink toward zero. A backward pass propagates the feasible intervals, then a forward pass selects the closest feasible slope at each row. Zero is always feasible. Shrinking preserves the PCHIP sign and monotonicity bounds.
+3. Each span uses common horizontal controls at thirds. All four controls of every gap are at least 0.005. The Bernstein weights are nonnegative and sum to one, so the clearance holds everywhere. Each station uses the same limited derivative on both sides, including when adjacent lengths differ. Reversal evaluates the same function at `1-u`. This proves normalized clearance. A collapsed physical tip can still have coincident points.
+
+An inserted row stores the evaluated positions of all three interior strips. While every marked row agrees with its parent curve within **1e-12 of normalized width**, the evaluator retains the parent spans and automatic derivatives. This avoids re-fitting the highlight on insertion. Editing a position makes the rows ordinary tangent anchors. Stale subdivision hints cannot override authored positions. The limits remain 32 rows and 0.001 between neighboring distances.
+
+Live paint, guides and exports sample curvature independently of color smoothing. The mesh fitter preserves mandatory boundaries and evaluates the actual position at its fitting coordinates. Portable SVG uses sampled transverse gradients at the local positions. The normalized proof applies to the continuous profile. Physical mesh fitting, finite SVG precision and portable slices still have approximation error. Existing sample limits, geometry warnings and fallback paths remain active.
+
+#### Regression and UI checks
+
+- The five-strip trap uses inner-left values 10%, 49%, 49%, 10% at 0%, 30%, 60%, 90%. At 45% the unsafe uniform Catmull–Rom value would be 53.875%. The tested value is 49% with the center at 50%. Check the control gaps and derivative joins throughout, including moving neighbors at minimum clearance, open holds, uneven intervals, reversals, closure, subdivisions and 3,000 seeded profiles in both open and closed configurations.
+- Render two through five strips on strokes and PowerStroke with both shading settings. Compare the missing property with explicit Linear. Check independent, linked and detached treatments and restoration of hidden strips. Inspect the bright ridge on the straight stroke with color smoothing off. Each of the three exported meshes must track the live ridge to within five pixels across a 300-pixel width. The normal grouped-output checks also run on a pointed fin and a closed crossing with a coincident stop.
+- In an isolated Wayland profile open `build/strips/fin-smooth.svg`. Compare Linear and Smooth at the same zoom. Add a station with **Add** and another by double-clicking the field. Reopen the saved file and compare pixels at width 1,100. The local run produced zero changed pixels. Remove the rows and check the original list. Drag the center at 62% toward the inner left. Verify 53.5% with that neighbor still at 53%. Drag horizontally and confirm all strips share the new distance. Check a collapsed endpoint.
+- Drag a stop with **G** active. Inspect the circle, canvas handle, docked strip and numeric offset before release. Check Escape, undo, redo, closing and reopening the window, and selecting another object. Double-click a line and delete the new stop. Save and reopen. Duplicate the path and paste into a second document with colliding IDs. Check both new attributes and follow the remapped gradient references.
+- The local interactive checks used headless Sway with a virtual pointer and keyboard. They exercise the running GTK application. Physical GNOME input, tablet behavior and frame-rate guarantees remain unverified.
 
 ### Collapsed cap regression
 

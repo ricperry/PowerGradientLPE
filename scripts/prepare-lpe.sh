@@ -23,10 +23,13 @@ if ! applied inkscape-1.4.4-studio.patch; then
     fi
     git apply --directory="$src" inkscape-1.4.4-studio.patch
 fi
-if ! applied inkscape-1.4.4-guides.patch; then
-    git apply --directory="$src" inkscape-1.4.4-guides.patch
+if ! applied inkscape-1.4.4-unfolded.patch; then
+    if ! applied inkscape-1.4.4-guides.patch; then
+        git apply --directory="$src" inkscape-1.4.4-guides.patch
+    fi
+    git apply --directory="$src" inkscape-1.4.4-unfolded.patch
 fi
-for file in src/lpe-powergradient.{cpp,h} src/powergradient-editor.cpp; do
+for file in src/lpe-powergradient.{cpp,h} src/powergradient-editor.cpp src/powergradient-profile.h src/powergradient-sampling.h; do
     dest="$src/src/live_effects/${file##*/}"
     cmp -s "$file" "$dest" || cp "$file" "$dest"
 done
