@@ -416,6 +416,8 @@ if __name__ == "__main__":
         version = run(binary, "--version").strip()
         print(binary, version)
         assert "1.4.4" in version
+    print(run("python3", ROOT/"tests/taper.py", "--inkscape", NATIVE))
+    print(run("python3", ROOT/"tests/strips.py"))
     uneven_stops()
     powerstroke_opacity()
     mesh_quality()

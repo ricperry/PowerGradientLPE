@@ -1,0 +1,768 @@
+diff --git a/src/ui/toolbar/gradient-toolbar.cpp b/src/ui/toolbar/gradient-toolbar.cpp
+index 79922a9..fa0342a 100644
+--- a/src/ui/toolbar/gradient-toolbar.cpp
++++ b/src/ui/toolbar/gradient-toolbar.cpp
+@@ -241,7 +241,7 @@ bool gr_read_selection( Inkscape::Selection *selection,
+         GrDragger *dragger = *(drag->selected.begin());
+         bool is_dragging = dragger->knot->is_dragging();
+         for(auto draggable : dragger->draggables) { //for all draggables of dragger
+-            SPGradient *gradient = sp_item_gradient_get_vector(draggable->item, draggable->fill_or_stroke);
++            SPGradient *gradient = draggable->guide ? draggable->guideVector() : sp_item_gradient_get_vector(draggable->item, draggable->fill_or_stroke);
+             SPGradientSpread spread = sp_item_gradient_get_spread(draggable->item, draggable->fill_or_stroke);
+
+             if (gradient && gradient->isSolid()) {
+@@ -692,7 +692,7 @@ void GradientToolbar::stop_set_offset()
+
+     SPStop *next = nullptr;
+     next = stop->getNextStop();
+-    adj->set_lower(next != nullptr ? next->offset : 1.0);
++    adj->set_upper(next != nullptr ? next->offset : 1.0);
+     adj->set_value(stop->offset);
+     _offset_item.set_sensitive(true);
+ }
+@@ -710,6 +710,18 @@ void GradientToolbar::stop_offset_adjustment_changed()
+
+     SPStop *stop = get_selected_stop();
+     if (stop) {
++        if (auto tool = _desktop->getTool()) {
++            if (auto drag = tool->get_drag(); drag && drag->selected.size() == 1) {
++                auto d = (*drag->selected.begin())->draggables.front();
++                if (d->guide && d->guideStop() == stop) {
++                    stop = d->guideStop(true);
++                    if (!stop) {
++                        blocked = false;
++                        return;
++                    }
++                }
++            }
++        }
+         stop->offset = _offset_item.get_adjustment()->get_value();
+         _offset_adj_changed = true; // checked to stop changing the selected stop after the update of the offset
+         stop->getRepr()->setAttributeCssDouble("offset", stop->offset);
+@@ -863,6 +875,7 @@ void GradientToolbar::selection_changed(Inkscape::Selection * /*selection*/)
+
+         // No need to update toolbar widgets if the knot is being dragged
+         if (is_dragging) {
++            blocked = false;
+             return;
+         }
+
+@@ -1032,7 +1045,8 @@ void GradientToolbar::select_stop_by_draggers(SPGradient *gradient, ToolBase *ev
+
+             stop = vector->getFirstStop();
+
+-            switch (draggable->point_type) {
++            if (draggable->guide) stop = draggable->guideStop();
++            else switch (draggable->point_type) {
+                 case POINT_LG_MID:
+                 case POINT_RG_MID1:
+                 case POINT_RG_MID2:
+diff --git a/src/ui/tools/gradient-tool.cpp b/src/ui/tools/gradient-tool.cpp
+index 56edc00..bcb0745 100644
+--- a/src/ui/tools/gradient-tool.cpp
++++ b/src/ui/tools/gradient-tool.cpp
+@@ -159,6 +159,7 @@ SPItem *GradientTool::is_over_curve(Geom::Point const &event_p)
+ {
+     // Translate mouse point into proper coord system: needed later.
+     mousepoint_doc = _desktop->w2d(event_p);
++    if (auto item = _grdrag->powerItemAt(mousepoint_doc, std::max(5, int(tolerance)) / _desktop->current_zoom())) return item;
+
+     for (auto &it : _grdrag->item_curves) {
+         if (it.curve->contains(event_p, tolerance)) {
+@@ -187,8 +188,9 @@ static auto get_stop_intervals(GrDrag *drag)
+         // for all draggables of dragger
+         for (auto const d : dragger->draggables) {
+             // find the gradient
+-            auto const gradient = getGradient(d->item, d->fill_or_stroke);
+-            auto const vector = sp_gradient_get_forked_vector_if_necessary(gradient, false);
++            auto const vector = d->guide ? d->guideVector(true) :
++                sp_gradient_get_forked_vector_if_necessary(getGradient(d->item, d->fill_or_stroke), false);
++            if (!vector) continue;
+
+             // these draggable types cannot have a next draggable to insert a stop between them
+             if (d->point_type == POINT_LG_END ||
+@@ -200,7 +202,8 @@ static auto get_stop_intervals(GrDrag *drag)
+             }
+
+             // from draggables to stops
+-            auto const this_stop = sp_get_stop_i(vector, d->point_i);
++            auto const this_stop = d->guide ? d->guideStop() : sp_get_stop_i(vector, d->point_i);
++            if (!this_stop) continue;
+             auto const next_stop = this_stop->getNextStop();
+             auto const last_stop = sp_last_stop(vector);
+
+@@ -295,9 +298,10 @@ void GradientTool::add_stops_between_selected_stops()
+                 d->point_type == POINT_LG_END || d->point_type == POINT_RG_R1 || d->point_type == POINT_RG_R2
+                     ? d->point_i - 1
+                     : d->point_i;
+-            auto gradient = getGradient(d->item, d->fill_or_stroke);
+-            auto vector = sp_gradient_get_forked_vector_if_necessary(gradient, false);
+-            if (auto this_stop = sp_get_stop_i(vector, point_i)) {
++            auto vector = d->guide ? d->guideVector(true) :
++                sp_gradient_get_forked_vector_if_necessary(getGradient(d->item, d->fill_or_stroke), false);
++            if (!vector) continue;
++            if (auto this_stop = d->guide ? sp_get_nth_stop(vector, point_i) : sp_get_stop_i(vector, point_i)) {
+                 if (auto next_stop = this_stop->getNextStop()) {
+                     ret.these_stops.emplace_back(this_stop);
+                     ret.next_stops.emplace_back(next_stop);
+@@ -406,7 +410,7 @@ void GradientTool::simplify(double tolerance)
+ void GradientTool::add_stop_near_point(SPItem *item, Geom::Point const &mouse_p)
+ {
+     // item is the selected item. mouse_p the location in doc coordinates of where to add the stop
+-    auto newstop = get_drag()->addStopNearPoint(item, mouse_p, tolerance / _desktop->current_zoom());
++    auto newstop = get_drag()->addStopNearPoint(item, mouse_p, std::max(5, int(tolerance)) / _desktop->current_zoom());
+
+     DocumentUndo::done(_desktop->getDocument(), _("Add gradient stop"), INKSCAPE_ICON("color-gradient"));
+
+@@ -430,12 +434,11 @@ bool GradientTool::root_handler(CanvasEvent const &event)
+             return;
+         }
+
++        guide_press = false;
+         if (event.num_press == 2) {
+
+-            if (is_over_curve(event.pos)) {
+-                // we take the first item in selection, because with doubleclick, the first click
+-                // always resets selection to the single object under cursor
+-                add_stop_near_point(selection->items().front(), mousepoint_doc);
++            if (auto hit = is_over_curve(event.pos)) {
++                add_stop_near_point(hit, mousepoint_doc);
+             } else {
+                 for (auto item : selection->items()) {
+                     auto const new_type = static_cast<SPGradientType>(prefs->getInt("/tools/gradient/newgradient", SP_GRADIENT_TYPE_LINEAR));
+@@ -452,6 +455,16 @@ bool GradientTool::root_handler(CanvasEvent const &event)
+
+         } else if (event.num_press == 1) {
+
++            // Consume a guide press before it can start drawing a replacement
++            // linear gradient. Native knots receive their own events first.
++            if (!(event.modifiers & (GDK_SHIFT_MASK | GDK_CONTROL_MASK | GDK_MOD1_MASK)) &&
++                _grdrag->selectPowerGuideAt(_desktop->w2d(event.pos), std::max(5, int(tolerance)) / _desktop->current_zoom())) {
++                guide_press = true;
++                dragging = false;
++                item_to_select = nullptr;
++                ret = true;
++                return;
++            }
+             saveDragOrigin(event.pos);
+             dragging = true;
+
+@@ -525,6 +538,11 @@ bool GradientTool::root_handler(CanvasEvent const &event)
+             }
+
+             xyp = {};
++            if (guide_press) {
++                guide_press = false;
++                ret = true;
++                return;
++            }
+
+             auto item = is_over_curve(event.pos);
+
+diff --git a/src/ui/tools/gradient-tool.h b/src/ui/tools/gradient-tool.h
+index 386936b..95b059c 100644
+--- a/src/ui/tools/gradient-tool.h
++++ b/src/ui/tools/gradient-tool.h
+@@ -40,6 +40,7 @@ private:
+     Geom::Point mousepoint_doc; // stores mousepoint when over_line in doc coords
+     Geom::Point origin;
+     bool cursor_addnode = false;
++    bool guide_press = false;
+
+     auto_connection selcon;
+     auto_connection subselcon;
+diff --git a/src/ui/tools/node-tool.cpp b/src/ui/tools/node-tool.cpp
+index 815dc98..4840dd5 100644
+--- a/src/ui/tools/node-tool.cpp
++++ b/src/ui/tools/node-tool.cpp
+@@ -19,6 +19,7 @@
+ #include <gdk/gdkkeysyms.h>
+
+ #include "desktop.h"
++#include "gradient-drag.h"
+ #include "document.h"
+ #include "message-context.h"
+ #include "rubberband.h"
+@@ -744,6 +745,13 @@ void NodeTool::select_point(ButtonReleaseEvent const &event)
+         return;
+     }
+
++    // Leave nodes, curve drags, modifiers and rubberband selections alone.
++    if (get_drag() && get_rubberband()->is_started() &&
++        !(event.modifiers & (GDK_SHIFT_MASK | GDK_CONTROL_MASK | GDK_MOD1_MASK)) &&
++        get_drag()->selectPowerGuideAt(_desktop->w2d(event.pos), 5. / _desktop->current_zoom())) {
++        return;
++    }
++
+     auto selection = _desktop->getSelection();
+
+     auto item_clicked = sp_event_context_find_item(_desktop, event.pos,
+diff --git a/src/gradient-drag.cpp b/src/gradient-drag.cpp
+index 0dc4f6e..7baeccc 100644
+--- a/src/gradient-drag.cpp
++++ b/src/gradient-drag.cpp
+@@ -26,6 +26,10 @@
+ #include "document.h"
+ #include "gradient-chemistry.h"
+ #include "gradient-drag.h"
++#include "live_effects/lpe-powergradient.h"
++#include "display/control/canvas-item-bpath.h"
++#include "object/sp-path.h"
++#include "xml/repr.h"
+ #include "selection.h"
+ #include "snap.h"
+
+@@ -86,6 +90,233 @@ std::unordered_map<GrPointType, char const *> const gr_knot_descr = {
+     {POINT_MG_TENSOR, N_("Mesh gradient <b>tensor</b>")}
+ };
+
++using PowerGradient = Inkscape::LivePathEffect::LPEPowerGradient;
++
++// Only active while the Gradient or Node tool owns these draggers. Never
++// change the SVG fallback gradient's axes to track the on-screen guide.
++struct PowerGuide {
++    SPPath *path;
++    Inkscape::PaintTarget target;
++    unsigned side, lane;
++    bool active;
++    PowerGradient::Guide points;
++    Geom::Rect bounds;
++    CanvasItemPtr<Inkscape::CanvasItemBpath> halo, curve;
++
++    SPGradient *vector(bool edit = false) const {
++        return PowerGradient::laneVector(path, lane, edit);
++    }
++
++    Geom::Point at(double u) const {
++        auto b = std::lower_bound(points.begin()+1, points.end(), u,
++            [](auto const &v, double x) { return v.offset < x; });
++        if (b == points.end()) return points.back().point;
++        auto &a = *(b-1);
++        double t = (u-a.offset)/(b->offset-a.offset);
++        return a.point + t*(b->point-a.point);
++    }
++
++    // Project in desktop space, then recover the *spine* offset. At a
++    // crossing or a closed seam prefer the current pass when distances tie.
++    std::pair<double, double> project(Geom::Point p, double current) const {
++        double best = Geom::infinity(), offset = current;
++        for (size_t i = 1; i < points.size(); ++i) {
++            auto &a = points[i-1], &b = points[i];
++            auto delta = b.point-a.point;
++            double len2 = Geom::dot(delta, delta);
++            if (len2 < 1e-20) continue;
++            double t = std::clamp(Geom::dot(p-a.point, delta)/len2, 0., 1.);
++            double d = Geom::L2(p-a.point-t*delta);
++            double u = std::lerp(a.offset, b.offset, t);
++            if (d < best-1e-7 || (std::abs(d-best) < 1e-7 && std::abs(u-current) < std::abs(offset-current))) {
++                best = d;
++                offset = u;
++            }
++        }
++        return {offset, best};
++    }
++};
++
++SPGradient *GrDraggable::guideVector(bool edit) const
++{
++    return guide ? guide->vector(edit) : nullptr;
++}
++
++SPStop *GrDraggable::guideStop(bool edit) const
++{
++    auto vector = guideVector(edit);
++    return vector ? sp_get_nth_stop(vector, point_i) : nullptr;
++}
++
++static guint32 stop_rgba(GrDraggable *d)
++{
++    if (!d->guide) return sp_item_gradient_stop_query_style(d->item, d->point_type, d->point_i, d->fill_or_stroke);
++    auto stop = d->guideStop();
++    return stop ? stop->get_rgba32() : 0;
++}
++
++static void set_stop_style(GrDraggable *d, SPCSSAttr *style)
++{
++    if (!d->guide) {
++        sp_item_gradient_stop_set_style(d->item, d->point_type, d->point_i, d->fill_or_stroke, style);
++    } else if (auto stop = d->guideStop(true)) {
++        sp_repr_css_change(stop->getRepr(), style, "style");
++    }
++}
++
++static void move_power_stop(GrDragger *dragger, Geom::Point p, unsigned state)
++{
++    auto d = dragger->draggables.front();
++    auto stop = d->guideStop();
++    if (!stop) return;
++    double u = d->guide->project(p, stop->offset).first;
++    if (state & GDK_CONTROL_MASK) u = std::round(10*u)/10;
++    auto prev = stop->getPrevStop(), next = stop->getNextStop();
++    double lo = prev ? prev->offset : 0, hi = next ? next->offset : 1;
++    if (lo > hi) return;
++    float offset = std::clamp(u, lo, hi);
++    dragger->point = d->guide->at(offset);
++    dragger->knot->moveto(dragger->point);
++    if (stop->offset == offset) return;
++    dragger->parent->local_change = true;
++    if (auto writable = d->guideStop(true)) {
++        writable->offset = offset;
++        writable->getRepr()->setAttributeCssDouble("offset", offset);
++    }
++}
++
++static void erase_power_stop(GrDraggable *d)
++{
++    auto g = d->guideVector();
++    if (!g || g->getStopCount() <= 2) return;
++    if (auto stop = d->guideStop(true)) sp_gradient_delete_stop(d->guideVector(), stop);
++}
++
++PowerGuide *GrDrag::powerGuideAt(Geom::Point p, double tolerance) const
++{
++    PowerGuide *hit = nullptr;
++    for (auto &guide : power_guides) {
++        auto bounds = guide->bounds;
++        bounds.expandBy(tolerance);
++        if (!bounds.contains(p)) continue;
++        auto distance = guide->project(p, .5).second;
++        if (distance < tolerance || (distance == tolerance && (!hit || guide->active))) {
++            tolerance = distance;
++            hit = guide.get();
++        }
++    }
++    return hit;
++}
++
++SPItem *GrDrag::powerItemAt(Geom::Point p, double tolerance) const
++{
++    auto guide = powerGuideAt(p, tolerance);
++    return guide ? guide->path : nullptr;
++}
++
++// A plain click changes only the transient editing target. Keep one set of
++// native handles so overlapping tips never drag several gradients together.
++bool GrDrag::selectPowerGuideAt(Geom::Point p, double tolerance)
++{
++    auto hit = powerGuideAt(p, tolerance);
++    if (!hit) return false;
++    auto path = hit->path;
++    auto pg = dynamic_cast<PowerGradient *>(path->getFirstPathEffectOfType(Inkscape::LivePathEffect::POWERGRADIENT));
++    if (!pg) return false;
++    auto side = hit->side;
++    auto offset = hit->project(p, .5).first;
++    if (!hit->active) {
++        pg->canvas_side = side;
++        updateDraggers(); // invalidates hit
++        updateLines();
++    }
++    GrDragger *nearest = nullptr;
++    double best = Geom::infinity();
++    for (auto handle : draggers) {
++        auto d = handle->draggables.front();
++        if (!d->guide || d->guide->path != path || d->guide->side != side) continue;
++        if (auto stop = d->guideStop()) {
++            double distance = std::abs(stop->offset - offset);
++            if (distance < best) {
++                nearest = handle;
++                best = distance;
++            }
++        }
++    }
++    if (nearest) setSelected(nearest, false, true);
++    return true;
++}
++
++bool GrDrag::hasPowerGuide(SPItem *item, Inkscape::PaintTarget target) const
++{
++    return std::any_of(power_guides.begin(), power_guides.end(), [&](auto const &g) {
++        return g->path == item && g->target == target;
++    });
++}
++
++bool GrDrag::addPowerGuide(SPItem *item, Inkscape::PaintTarget target)
++{
++    auto path = dynamic_cast<SPPath *>(item);
++    if (!path) return false;
++    auto pg = dynamic_cast<PowerGradient *>(path->getFirstPathEffectOfType(Inkscape::LivePathEffect::POWERGRADIENT));
++    if (!pg || !pg->isVisible()) return false;
++    auto guides = pg->canvasGuides(path, target == Inkscape::FOR_FILL);
++    auto active = pg->canvasSide();
++    if (guides[active].empty()) return false;
++    auto count = power_guides.size();
++    // Paint the active line last so it stays legible at a crossing.
++    for (unsigned k = 1; k <= guides.size(); ++k) {
++        unsigned side = (active + k) % guides.size();
++        if (guides[side].empty()) continue;
++        auto g = std::make_shared<PowerGuide>();
++        g->path = path;
++        g->target = target;
++        g->side = side;
++        g->active = side == active;
++        g->lane = pg->sourceLane(side);
++        g->points = std::move(guides[side]);
++        if (g->points.size() < 2) continue;
++        auto vector = g->vector();
++        if (!vector || vector->getStopCount() < 2) continue;
++
++        Geom::Path line(g->points.front().point);
++        g->bounds = Geom::Rect(g->points.front().point, g->points.front().point);
++        for (size_t i = 1; i < g->points.size(); ++i) {
++            g->bounds.expandTo(g->points[i].point);
++            if (g->points[i].point != line.finalPoint()) line.appendNew<Geom::LineSegment>(g->points[i].point);
++        }
++        if (line.empty()) continue;
++        // Keep the active edge legible over light paper and dark artwork.
++        g->halo = make_canvasitem<Inkscape::CanvasItemBpath>(desktop->getCanvasControls(), Geom::PathVector(line));
++        g->halo->set_fill(0, SP_WIND_RULE_NONZERO);
++        g->halo->set_pickable(false);
++        g->halo->set_stroke(g->active ? 0xffffffed : 0xffffffdc);
++        g->halo->set_stroke_width(g->active ? 3.4 : 3.1);
++        g->curve = make_canvasitem<Inkscape::CanvasItemBpath>(desktop->getCanvasControls(), Geom::PathVector(line));
++        g->curve->set_name("PowerGradientGuide");
++        g->curve->set_fill(0, SP_WIND_RULE_NONZERO);
++        g->curve->set_pickable(false);
++        g->curve->set_stroke(g->active ? 0x135bf0ff : 0x182b47fa);
++        g->curve->set_stroke_width(g->active ? 1.7 : 1.45);
++        if (!g->active) {
++            g->halo->set_dashes({7., 4.});
++            g->curve->set_dashes({7., 4.});
++        }
++        power_guides.push_back(g);
++        if (!g->active) continue;
++
++        // Iterate authored stops, not the virtual 0/1 padding in the display ramp.
++        unsigned i = 0;
++        for (auto stop = vector->getFirstStop(); stop; stop = stop->getNextStop(), ++i) {
++            auto type = !i ? POINT_LG_BEGIN : stop->getNextStop() ? POINT_LG_MID : POINT_LG_END;
++            auto d = new GrDraggable(item, type, i, target);
++            d->guide = g;
++            draggers.push_back(new GrDragger(this, g->at(stop->offset), d));
++        }
++    }
++    return power_guides.size() != count;
++}
++
+ static void
+ gr_drag_sel_changed(Inkscape::Selection */*selection*/, gpointer data)
+ {
+@@ -135,12 +366,12 @@ static int gr_drag_style_query(SPStyle *style, int property, gpointer data)
+             for(auto draggable : d->draggables) { //for all draggables of dragger
+                 if (ret == QUERY_STYLE_NOTHING) {
+                     ret = QUERY_STYLE_SINGLE;
+-                    selected = sp_item_gradient_get_stop(draggable->item, draggable->point_type, draggable->point_i, draggable->fill_or_stroke);
++                    selected = draggable->guide ? draggable->guideStop() : sp_item_gradient_get_stop(draggable->item, draggable->point_type, draggable->point_i, draggable->fill_or_stroke);
+                 } else if (ret == QUERY_STYLE_SINGLE) {
+                     ret = QUERY_STYLE_MULTIPLE_AVERAGED;
+                 }
+
+-                guint32 c = sp_item_gradient_stop_query_style (draggable->item, draggable->point_type, draggable->point_i, draggable->fill_or_stroke);
++                guint32 c = stop_rgba(draggable);
+                 cf[0] += SP_RGBA32_R_F (c);
+                 cf[1] += SP_RGBA32_G_F (c);
+                 cf[2] += SP_RGBA32_B_F (c);
+@@ -296,7 +527,7 @@ bool GrDrag::styleSet( const SPCSSAttr *css, bool switch_style)
+             }
+
+             local_change = true;
+-            sp_item_gradient_stop_set_style(draggable->item, draggable->point_type, draggable->point_i, draggable->fill_or_stroke, stop);
++            set_stop_style(draggable, stop);
+         }
+     }
+
+@@ -316,7 +547,7 @@ guint32 GrDrag::getColor()
+
+     for(auto d : selected) { //for all selected draggers
+         for(auto draggable : d->draggables) { //for all draggables of dragger
+-            guint32 c = sp_item_gradient_stop_query_style (draggable->item, draggable->point_type, draggable->point_i, draggable->fill_or_stroke);
++            guint32 c = stop_rgba(draggable);
+             cf[0] += SP_RGBA32_R_F (c);
+             cf[1] += SP_RGBA32_G_F (c);
+             cf[2] += SP_RGBA32_B_F (c);
+@@ -339,6 +570,14 @@ guint32 GrDrag::getColor()
+ // TODO refactor early returns
+ SPStop *GrDrag::addStopNearPoint(SPItem *item, Geom::Point mouse_p, double tolerance)
+ {
++    if (auto g = powerGuideAt(mouse_p, tolerance); g && g->path == item) {
++        auto vector = g->vector();
++        if (!vector || vector->getStopCount() >= 256) return nullptr;
++        if (auto pg = dynamic_cast<PowerGradient *>(g->path->getFirstPathEffectOfType(Inkscape::LivePathEffect::POWERGRADIENT))) {
++            pg->canvas_side = g->side;
++        }
++        return sp_gradient_add_stop_at(g->vector(true), g->project(mouse_p, .5).first);
++    }
+     gfloat new_stop_offset = 0; // type of SPStop.offset = gfloat
+     SPGradient *gradient = nullptr;
+     //bool r1_knot = false;
+@@ -353,6 +592,7 @@ SPStop *GrDrag::addStopNearPoint(SPItem *item, Geom::Point mouse_p, double toler
+     for (std::vector<Inkscape::PaintTarget>::const_iterator it = allPaintTargets().begin(); (it != allPaintTargets().end()) && !addknot; ++it)
+     {
+         Inkscape::PaintTarget fill_or_stroke = *it;
++        if (hasPowerGuide(item, fill_or_stroke)) continue;
+         gradient = getGradient(item, fill_or_stroke);
+         if (is<SPLinearGradient>(gradient)) {
+             Geom::Point begin   = getGradientCoords(item, POINT_LG_BEGIN, 0, fill_or_stroke);
+@@ -576,8 +816,7 @@ void GrDrag::addColorToDragger(GrDragger &dragger, const char *color)
+     sp_repr_css_set_property(stop, "stop-opacity", "1");
+     for (auto draggable : dragger.draggables) {
+         local_change = true;
+-        sp_item_gradient_stop_set_style(draggable->item, draggable->point_type, draggable->point_i,
+-                                        draggable->fill_or_stroke, stop);
++        set_stop_style(draggable, stop);
+     }
+     sp_repr_css_attr_unref(stop);
+ }
+@@ -665,6 +904,17 @@ bool GrDrag::dropColor(SPItem * /*item*/, gchar const *c, Geom::Point p)
+         return true;
+     }
+
++    if (!onDraggerStop) {
++        if (auto item = powerItemAt(p, tolerance)) {
++            if (auto stop = addStopNearPoint(item, p, tolerance)) {
++                auto css = sp_repr_css_attr_new();
++                sp_repr_css_set_property(css, "stop-color", color);
++                sp_repr_css_change(stop->getRepr(), css, "style");
++                sp_repr_css_attr_unref(css);
++                return true;
++            }
++        }
++    }
+     // Now see if we're over a line, we create a new stop
+     for (auto &it : item_curves) {
+         if (!onDraggerStop && it.curve->is_line() && it.item && it.curve->contains(desktop->d2w(p), 5)) {
+@@ -703,6 +953,24 @@ GrDrag::GrDrag(SPDesktop *desktop) :
+     style_set_connection(),
+     style_query_connection()
+ {
++    power_selected = desktop->connect_gradient_stop_selected([this](void *sender, SPStop *stop) {
++        if (!stop || sender == this || power_guides.empty()) return;
++        bool changed = false;
++        for (auto &g : power_guides) {
++            auto pg = dynamic_cast<PowerGradient *>(g->path->getFirstPathEffectOfType(Inkscape::LivePathEffect::POWERGRADIENT));
++            if (pg && g->active && pg->canvasSide() != g->side) changed = true;
++        }
++        if (changed) {
++            updateDraggers();
++            updateLines();
++        }
++        for (auto d : draggers) {
++            if (d->draggables.front()->guideStop() == stop) {
++                setSelected(d, false, true);
++                break;
++            }
++        }
++    });
+     sel_changed_connection = selection->connectChangedFirst(
+         sigc::bind(
+             sigc::ptr_fun(&gr_drag_sel_changed),
+@@ -737,6 +1005,7 @@ GrDrag::GrDrag(SPDesktop *desktop) :
+
+ GrDrag::~GrDrag()
+ {
++    power_selected.disconnect();
+     this->sel_changed_connection.disconnect();
+     this->sel_modified_connection.disconnect();
+     this->style_set_connection.disconnect();
+@@ -798,6 +1067,11 @@ SPObject *GrDraggable::getServer()
+
+ static void gr_knot_moved_handler(SPKnot *knot, Geom::Point const &ppointer, guint state, gpointer data)
+ {
++    auto handle = static_cast<GrDragger *>(data);
++    if (!handle->draggables.empty() && handle->draggables.front()->guide) {
++        move_power_stop(handle, ppointer, state);
++        return;
++    }
+     GrDragger *dragger = (GrDragger *) data;
+
+     // Dragger must have at least one draggable
+@@ -1071,6 +1345,11 @@ static void gr_midpoint_limits(GrDragger *dragger, SPObject *server, Geom::Point
+  */
+ static void gr_knot_moved_midpoint_handler(SPKnot */*knot*/, Geom::Point const &ppointer, guint state, gpointer data)
+ {
++    auto handle = static_cast<GrDragger *>(data);
++    if (!handle->draggables.empty() && handle->draggables.front()->guide) {
++        move_power_stop(handle, ppointer, state);
++        return;
++    }
+     GrDragger *dragger = (GrDragger *) data;
+     GrDrag *drag = dragger->parent;
+     // a midpoint dragger can (logically) only contain one GrDraggable
+@@ -1152,6 +1431,15 @@ static void gr_knot_mousedown_handler(SPKnot */*knot*/, unsigned int /*state*/,
+  */
+ static void gr_knot_ungrabbed_handler(SPKnot *knot, unsigned int state, gpointer data)
+ {
++    auto handle = static_cast<GrDragger *>(data);
++    if (!handle->draggables.empty() && handle->draggables.front()->guide) {
++        auto drag = handle->parent;
++        handle->point_original = handle->point;
++        drag->keep_selection = false;
++        drag->setSelected(handle);
++        DocumentUndo::done(drag->desktop->getDocument(), _("Move Power Gradient stop"), INKSCAPE_ICON("color-gradient"));
++        return;
++    }
+     GrDragger *dragger = (GrDragger *) data;
+
+     dragger->point_original = dragger->point = knot->pos;
+@@ -1192,6 +1480,10 @@ static void gr_knot_clicked_handler(SPKnot */*knot*/, guint state, gpointer data
+     if (!draggable) return;
+
+     if ( (state & GDK_CONTROL_MASK) && (state & GDK_MOD1_MASK ) ) {
++        if (draggable->guide) {
++            erase_power_stop(draggable);
++            return;
++        }
+     // delete this knot from vector
+         SPGradient *gradient = getGradient(draggable->item, draggable->fill_or_stroke);
+         gradient = gradient->getVector();
+@@ -1295,6 +1587,7 @@ static void gr_knot_doubleclicked_handler(SPKnot */*knot*/, guint /*state*/, gpo
+ void GrDragger::fireDraggables(bool write_repr, bool scale_radial, bool merging_focus)
+ {
+     for (auto draggable : this->draggables) {
++        if (draggable->guide) continue;
+         // set local_change flag so that selection_changed callback does not regenerate draggers
+         this->parent->local_change = true;
+
+@@ -1355,6 +1648,7 @@ bool GrDragger::isA(SPItem *item, GrPointType point_type, Inkscape::PaintTarget
+
+ bool GrDraggable::mayMerge(GrDraggable *da2)
+ {
++    if (guide || da2->guide) return false;
+     if ((this->item == da2->item) && (this->fill_or_stroke == da2->fill_or_stroke)) {
+         // we must not merge the points of the same gradient!
+         if (!((this->point_type == POINT_RG_FOCUS && da2->point_type == POINT_RG_CENTER) ||
+@@ -1505,6 +1799,10 @@ GrDragger::moveMeshHandles ( Geom::Point pc_old,  MeshNodeOperation op )
+  */
+ void GrDragger::updateTip()
+ {
++    if (!draggables.empty() && draggables.front()->guide) {
++        knot->setTip(_("Power Gradient stop — drag along the guide, Ctrl to snap, Ctrl+Alt to delete"));
++        return;
++    }
+     g_return_if_fail(this->knot != nullptr);
+
+     char *tip = nullptr;
+@@ -2024,6 +2322,10 @@ void GrDrag::selectByStop(SPStop *stop, bool add_to_selection, bool override )
+         for (std::vector<GrDraggable *>::const_iterator j = dragger->draggables.begin(); j != dragger->draggables.end(); ++j) {
+
+             GrDraggable *d = *j;
++            if (d->guide) {
++                if (stop && d->guideStop() == stop) setSelected(dragger, add_to_selection, override);
++                continue;
++            }
+             SPGradient *gradient = getGradient(d->item, d->fill_or_stroke);
+             SPGradient *vector = gradient->getVector(false);
+             SPStop *stop_i = sp_get_stop_i(vector, d->point_i);
+@@ -2209,6 +2511,7 @@ void GrDrag::addDraggersRadial(SPRadialGradient *rg, SPItem *item, Inkscape::Pai
+  */
+ void GrDrag::addDraggersLinear(SPLinearGradient *lg, SPItem *item, Inkscape::PaintTarget fill_or_stroke)
+ {
++    if (addPowerGuide(item, fill_or_stroke)) return;
+     lg->ensureVector();
+     addDragger(new GrDraggable (item, POINT_LG_BEGIN, 0, fill_or_stroke));
+     guint num = lg->vector.stops.size();
+@@ -2407,6 +2710,7 @@ void GrDrag::grabKnot(SPItem *item, GrPointType point_type, gint point_i, Inksca
+  */
+ void GrDrag::updateDraggers()
+ {
++    power_guides.clear();
+     selected.clear();
+     // delete old draggers
+     for (auto dragger : this->draggers) {
+@@ -2531,7 +2835,8 @@ void GrDrag::updateLines()
+                 if (gradient->isSolid() || (gradient->getVector() && gradient->getVector()->isSolid())) {
+                     // Suppress "gradientness" of solid paint
+                 } else if (is<SPLinearGradient>(server)) {
+-                    addLine(item, getGradientCoords(item, POINT_LG_BEGIN, 0, Inkscape::FOR_FILL), getGradientCoords(item, POINT_LG_END, 0, Inkscape::FOR_FILL), Inkscape::FOR_FILL);
++                    if (!hasPowerGuide(item, Inkscape::FOR_FILL))
++                        addLine(item, getGradientCoords(item, POINT_LG_BEGIN, 0, Inkscape::FOR_FILL), getGradientCoords(item, POINT_LG_END, 0, Inkscape::FOR_FILL), Inkscape::FOR_FILL);
+                 } else if (is<SPRadialGradient>(server)) {
+                     Geom::Point center = getGradientCoords(item, POINT_RG_CENTER, 0, Inkscape::FOR_FILL);
+                     addLine(item, center, getGradientCoords(item, POINT_RG_R1, 0, Inkscape::FOR_FILL), Inkscape::FOR_FILL);
+@@ -2611,7 +2916,8 @@ void GrDrag::updateLines()
+                 if (gradient->isSolid() || (gradient->getVector() && gradient->getVector()->isSolid())) {
+                     // Suppress "gradientness" of solid paint
+                 } else if (is<SPLinearGradient>(server)) {
+-                    addLine(item, getGradientCoords(item, POINT_LG_BEGIN, 0, Inkscape::FOR_STROKE), getGradientCoords(item, POINT_LG_END, 0, Inkscape::FOR_STROKE), Inkscape::FOR_STROKE);
++                    if (!hasPowerGuide(item, Inkscape::FOR_STROKE))
++                        addLine(item, getGradientCoords(item, POINT_LG_BEGIN, 0, Inkscape::FOR_STROKE), getGradientCoords(item, POINT_LG_END, 0, Inkscape::FOR_STROKE), Inkscape::FOR_STROKE);
+                 } else if (is<SPRadialGradient>(server)) {
+                     Geom::Point center = getGradientCoords(item, POINT_RG_CENTER, 0, Inkscape::FOR_STROKE);
+                     addLine(item, center, getGradientCoords(item, POINT_RG_R1, 0, Inkscape::FOR_STROKE), Inkscape::FOR_STROKE);
+@@ -2722,7 +3028,9 @@ void GrDrag::selected_reverse_vector()
+         return;
+
+     for(auto draggable : (*(selected.begin()))->draggables) {
+-        sp_item_gradient_reverse_vector (draggable->item, draggable->fill_or_stroke);
++        if (draggable->guide) {
++            if (auto vector = draggable->guideVector(true)) sp_gradient_reverse_vector(vector);
++        } else sp_item_gradient_reverse_vector (draggable->item, draggable->fill_or_stroke);
+     }
+ }
+
+@@ -2747,6 +3055,11 @@ void GrDrag::selected_move(double x, double y, bool write_repr, bool scale_radia
+     }
+
+     for(auto d : selected) {
++        if (d->draggables.front()->guide) {
++            move_power_stop(d, d->point+delta, 0);
++            did = true;
++            continue;
++        }
+         if (!d->isA(POINT_LG_MID) && !d->isA(POINT_RG_MID1) && !d->isA(POINT_RG_MID2)) {
+             // if this is an endpoint,
+
+@@ -2932,6 +3245,18 @@ GrDragger *GrDrag::select_prev()
+ // FIXME: i.m.o. an ugly function that I just made to work, but... aargh! (Johan)
+ void GrDrag::deleteSelected(bool just_one)
+ {
++    // Native endpoint deletion rewrites the fallback axis. Here every
++    // handle represents an authored stop, including the first and last.
++    std::vector<GrDraggable *> remove;
++    for (auto d : selected) if (d->draggables.front()->guide) remove.push_back(d->draggables.front());
++    if (!remove.empty()) {
++        std::sort(remove.begin(), remove.end(), [](auto a, auto b){ return a->point_i > b->point_i; });
++        for (auto d : remove) {
++            erase_power_stop(d);
++            if (just_one) break;
++        }
++        return;
++    }
+     if (selected.empty()) return;
+
+     SPDocument *document = nullptr;
+diff --git a/src/gradient-drag.h b/src/gradient-drag.h
+index bd8b9cd..2ee2653 100644
+--- a/src/gradient-drag.h
++++ b/src/gradient-drag.h
+@@ -42,6 +42,7 @@ class SPItem;
+ class SPObject;
+ class SPRadialGradient;
+ class SPStop;
++struct PowerGuide;
+
+ namespace Inkscape {
+ class Selection;
+@@ -63,6 +64,9 @@ struct GrDraggable {
+     gint point_i;  // the stop number of this point ( = 0 POINT_LG_BEGIN and POINT_RG_CENTER)
+     Inkscape::PaintTarget fill_or_stroke;
+
++    std::shared_ptr<PowerGuide> guide;
++    SPGradient *guideVector(bool edit = false) const;
++    SPStop *guideStop(bool edit = false) const;
+     SPObject *getServer();
+
+     bool mayMerge(GrDraggable *da2);
+@@ -209,6 +213,13 @@ public: // FIXME: make more of this private!
+     };
+     std::vector<ItemCurve> item_curves;
+
++    std::vector<std::shared_ptr<PowerGuide>> power_guides;
++    sigc::connection power_selected;
++    PowerGuide *powerGuideAt(Geom::Point p, double tolerance) const;
++    SPItem *powerItemAt(Geom::Point p, double tolerance) const;
++    bool selectPowerGuideAt(Geom::Point p, double tolerance);
++    bool hasPowerGuide(SPItem *item, Inkscape::PaintTarget target) const;
++    bool addPowerGuide(SPItem *item, Inkscape::PaintTarget target);
+     void updateDraggers();
+     void refreshDraggers();
+     void updateLines();

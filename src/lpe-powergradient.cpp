@@ -5,9 +5,11 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <iomanip>
 #include <limits>
 #include <map>
 #include <set>
+#include <sstream>
 #include <2geom/bezier-curve.h>
 
 #include "document.h"
@@ -21,6 +23,8 @@
 #include "object/sp-linear-gradient.h"
 #include "object/sp-path.h"
 #include "style.h"
+#include "ui/knot/knot-holder.h"
+#include "ui/knot/knot-holder-entity.h"
 #include <glibmm/i18n.h>
 
 namespace Inkscape::LivePathEffect {
@@ -86,7 +90,7 @@ Line polyline(Geom::PathVector const &paths)
 // PowerStroke offsets the same spine in both directions. At a crossing,
 // the nearest boundary can belong to the other pass. Match opposite hits
 // by symmetry, tangent alignment and continuity along this traversal.
-std::pair<double, double> widths(Outline const &contours, Point p, Point normal, double previous)
+std::pair<double, double> widths(Outline const &contours, Point p, Point normal, double previous, bool *ambiguous = nullptr)
 {
     struct Hit { double width, alignment; };
     std::vector<Hit> negative, positive;
@@ -105,7 +109,8 @@ std::pair<double, double> widths(Outline const &contours, Point p, Point normal,
     }
     double best = std::numeric_limits<double>::infinity();
     std::pair<double,double> result{best, best};
-    if (negative.size() > 64 || positive.size() > 64) return result;
+    if (negative.size() > 64 || positive.size() > 64) return {-1, -1};
+    if (ambiguous) *ambiguous = negative.size() > 1 || positive.size() > 1;
     for (auto l : negative) {
         for (auto r : positive) {
             double mean = (l.width+r.width)/2;
@@ -125,8 +130,21 @@ struct Section {
     Point center, normal;
     double neg, pos;
     Point tip{0, 0};
+    bool recovered = false;
+
+    bool shifted = false;
+    std::array<double, 3> positions{-.5, 0, .5};
+
+    double layout(double v) const {
+        if (!shifted || std::abs(v) >= 1) return v;
+        double x = (v+1)*2;
+        int i = int(x);
+        return std::lerp(i ? positions[i-1] : -1., i == 3 ? 1. : positions[i], x-i);
+    }
 
     Point at(double v) const {
+        v = layout(v);
+        if (recovered && std::abs(v) > 1) v *= 1.10;
         return center + (v * normal + std::abs(v) * tip) * (v < 0 ? neg : pos);
     }
 };
@@ -142,6 +160,8 @@ constexpr double bleed = 1.02;
 // one section. Include the previous width in the key for self-crossings.
 struct PowerGradientGeometry {
     Outline outline;
+    Strip samples;
+    SPPath const *owner = nullptr;
     std::map<std::array<double, 5>, std::pair<double, double>> hits;
 
     std::pair<double, double> lookup(Point p, Point n, double previous) {
@@ -161,7 +181,7 @@ std::shared_ptr<PowerGradientGeometry> LPEPowerGradient::beginEditing()
 namespace {
 
 Strip sections(Line const &spine, bool closed, Outline const &outline, double radius,
-               Caps caps, std::set<double> stations, unsigned mode, PowerGradientGeometry *cache)
+               Caps caps, std::array<bool, 2> tapered, std::set<double> stations, unsigned mode, PowerGradientGeometry *cache)
 {
     std::vector<double> distance{0};
     Line tangents;
@@ -212,15 +232,29 @@ Strip sections(Line const &spine, bool closed, Outline const &outline, double ra
         auto n1 = last || miters[i] < 1.001 ? normals[i] : perpendicular;
         auto n = Geom::unit_vector((1-t)*n0 + t*n1);
         double left = radius * (first ? miters[i-1] : last ? miters[i] : 1), right = left;
+        bool recovered = false;
         if (!outline.empty()) {
             // Approach endpoints from inside so a butt cap isn't mistaken for a side.
             auto delta = u == 0 ? tangents.front() : u == 1 ? -tangents.back() : Point(0,0);
             double previous = result.empty() ? -1 : (result.back().neg + result.back().pos)/2;
             auto probe = closed ? p : p + delta * (length*1e-7);
             std::tie(left, right) = cache ? cache->lookup(probe, n, previous) : widths(outline, probe, n, previous);
-            if (!std::isfinite(left + right)) return {};
+            if (left < 0 || right < 0) return {}; // never recover a complexity rejection
+            if (!std::isfinite(left + right)) {
+                // The cached outline and the spine are rounded independently on save.
+                // At a collapsed cap the tiny inward probe can miss either side.
+                // Recover only a declared zero-width endpoint with a nearby vertex.
+                if (closed || (u != 0 && u != 1) || !tapered[u == 1]) return {};
+                auto const &boundary = outline.front();
+                if (std::none_of(boundary.begin(), boundary.end(), [&](Point q) {
+                    return Geom::L2(q - p) <= length * 1e-5;
+                })) return {};
+                left = right = 0;
+                recovered = true;
+            }
         }
         result.push_back({u, p, n, left, right});
+        result.back().recovered = recovered && mode == LPEPowerGradient::PARALLEL;
     }
 
     if (!closed) {
@@ -244,6 +278,12 @@ Strip sections(Line const &spine, bool closed, Outline const &outline, double ra
                 else result.push_back(sec);
             }
         }
+    }
+    // At a reconstructed tip, a percentage bleed also collapses. Provide
+    // extra clipped coverage for the final taper so subpixel edge pixels
+    // do not depend on which longitudinal color knots Cairo tessellates.
+    if (result.front().recovered || result.back().recovered) {
+        for (auto &section : result) section.recovered = true;
     }
     return result;
 }
@@ -321,7 +361,8 @@ Ramp smoothRamp(Ramp const &input)
 class Ribbon final : public DrawingPaintServer {
 public:
     Strip strip;
-    Ramp ramp, center, right;
+    Ramp ramp, center, right, inner_left, inner_right;
+    bool extended() const { return !inner_left.empty() || !inner_right.empty(); }
     std::set<double> stations, authored;
     std::vector<double> rows;
     unsigned mode;
@@ -345,6 +386,18 @@ public:
     }
 
     Color colorAt(double u, double v, bool lower) const {
+        if (extended() && std::abs(v) < 1) {
+            auto const &inner = v < 0 ? inner_left : inner_right;
+            auto const &edge = v < 0 ? ramp : right;
+            double x = std::abs(v);
+            bool outer = !inner.empty() && x >= .5;
+            auto a = sample(outer ? inner : center, u, lower);
+            auto b = sample(inner.empty() || outer ? edge : inner, u, lower);
+            double t = inner.empty() ? x : 2*x - outer;
+            if (smooth) t = t*t*(3-2*t);
+            for (size_t k = 0; k < 4; ++k) a[k] = std::lerp(a[k], b[k], t);
+            return a;
+        }
         auto c = sample(lane(v), u, lower);
         if (smooth && !center.empty() && v != 0 && std::abs(v) < 1) {
             // A quadratic shoulder meets a straight flank tangentially at
@@ -358,7 +411,7 @@ public:
     }
 
     bool discontinuity(double u) const {
-        for (auto r : {&ramp, &center, &right}) {
+        for (auto r : {&ramp, &center, &right, &inner_left, &inner_right}) {
             if (!r->empty() && sample(*r, u, true) != sample(*r, u, false)) return true;
         }
         return false;
@@ -419,6 +472,12 @@ LPEPowerGradient::LPEPowerGradient(LivePathEffectObject *object)
     , edge_source(_("Edge colors"), "", "edge_source", edges, &wr, this, INDEPENDENT, false)
     , center(this, "powergradient-center")
     , right(this, "powergradient-right")
+    , inner_left(this, "powergradient-inner-left")
+    , inner_right(this, "powergradient-inner-right")
+    , primary_ref(this, "powergradient-primary")
+    , positions("", "", "strip_positions", &wr, this)
+    , preset("", "", "powergradient-preset", &wr, this)
+    , preset_name("", "", "preset_name", &wr, this)
 {
     registerParameter(&mapping);
     // Retain the legacy mapping flag for older SVGs. New mirror buttons
@@ -430,6 +489,13 @@ LPEPowerGradient::LPEPowerGradient(LivePathEffectObject *object)
     registerParameter(&edge_source);
     registerParameter(&center);
     registerParameter(&right);
+    registerParameter(&inner_left);
+    registerParameter(&inner_right);
+    registerParameter(&primary_ref);
+    registerParameter(&positions);
+    registerParameter(&preset);
+    registerParameter(&preset_name);
+    _provides_knotholder_entities = true;
 }
 
 void LPEPowerGradient::doOnRemove(SPLPEItem const *)
@@ -438,37 +504,97 @@ void LPEPowerGradient::doOnRemove(SPLPEItem const *)
     sp_lpe_item->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
 }
 
+LPEPowerGradient::Profile LPEPowerGradient::profile() const
+{
+    Profile result;
+    std::istringstream stream(positions.get_value().raw());
+    stream.imbue(std::locale::classic());
+    Station k;
+    while (result.size() < 32 && stream >> k[0] >> k[1] >> k[2] >> k[3]) {
+        if (!(k[0] >= 0 && k[0] <= 1) || (!result.empty() && k[0] <= result.back()[0])) continue;
+        k[2] = std::clamp(k[2], .01, .99);
+        k[1] = std::clamp(k[1], .005, k[2]-.005);
+        k[3] = std::clamp(k[3], k[2]+.005, .995);
+        result.push_back(k);
+    }
+    if (result.empty()) result.push_back({.5, .25, .5, .75});
+    return result;
+}
+
+void LPEPowerGradient::setProfile(Profile const &keys)
+{
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(12);
+    for (auto k : keys) {
+        k[1] = std::min(k[1], k[2]-.005);
+        k[3] = std::max(k[3], k[2]+.005);
+        if (out.tellp()) out << " ";
+        out << k[0] << " " << k[1] << " " << k[2] << " " << k[3];
+    }
+    setting("strip_positions", out.str());
+}
+
+static LPEPowerGradient::Station interpolate(LPEPowerGradient::Profile const &keys, double u, bool closed)
+{
+    auto b = std::lower_bound(keys.begin(), keys.end(), u, [](auto k, double x) { return k[0] < x; });
+    if (keys.size() == 1 || (!closed && b == keys.begin())) return keys.front();
+    if (!closed && b == keys.end()) return keys.back();
+    auto left = b == keys.begin() ? keys.back() : *std::prev(b);
+    auto right = b == keys.end() ? keys.front() : *b;
+    if (b == keys.begin()) left[0] -= 1;
+    if (b == keys.end()) right[0] += 1;
+    auto t = (u-left[0])/(right[0]-left[0]);
+    for (int i = 1; i <= 3; ++i) left[i] = std::lerp(left[i], right[i], t);
+    left[0] = u;
+    return left;
+}
+
+
 void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
 {
     auto path = dynamic_cast<SPPath *>(style.object);
-    if (!path || !path->curve() || !path->hasPathEffectOfType(POWERGRADIENT)) return;
+    if (!path || !path->hasPathEffectOfType(POWERGRADIENT)) return;
 
     auto stack = path->getPathEffects();
     std::erase_if(stack, [](Effect const *e) { return !e->isVisible(); });
-    if (stack.empty()) return;
-    auto effect = dynamic_cast<LPEPowerGradient const *>(stack.back());
+    auto effect = dynamic_cast<LPEPowerGradient *>(path->getFirstPathEffectOfType(POWERGRADIENT));
     if (!effect) return;
+    auto id = path->getId() ? path->getId() : "(unnamed)";
+    if (!effect->isVisible()) {
+        effect->failures.erase(id);
+        return;
+    }
+    auto fail = [&](char const *why) {
+        if (auto cache = effect->geometry.lock()) cache->owner = nullptr;
+        auto &last = effect->failures[id];
+        if (last == why) return;
+        last = why;
+        g_printerr("Power Gradient [%s] fallback: %s\n", id, why);
+    };
+    if (stack.empty() || stack.back() != effect) return fail(_("Move Power Gradient to the end of the effect stack."));
+    if (!path->curve()) return fail(_("No curve. Check the source path and PowerStroke."));
     auto stroke = std::find_if(stack.begin(), stack.end(), [](Effect const *e) {
         return e->effectType() == POWERSTROKE;
     });
     bool variable = stroke != stack.end();
-    if (variable && std::distance(stroke, stack.end()) != 2) return;
+    if (variable && std::distance(stroke, stack.end()) != 2) return fail(_("Place PowerStroke immediately before Power Gradient."));
 
     // The normal drawing style has already resolved links and built the stop vector.
     auto gradient = dynamic_cast<SPLinearGradient const *>(
         variable ? style.getFillPaintServer() : style.getStrokePaintServer());
-    if (!gradient || gradient->vector.stops.size() < 2 || gradient->vector.stops.size() > 256) return;
-    if (!variable && (style.vector_effect.stroke || !(drawing.stroke_width > 0))) return;
+    if (!gradient || gradient->vector.stops.size() < 2 || gradient->vector.stops.size() > 256) return fail(_("Use a linear gradient with 2–256 stops on the stroke or PowerStroke fill."));
+    if (!variable && (style.vector_effect.stroke || !(drawing.stroke_width > 0))) return fail(_("Use a positive, scaling stroke width."));
 
     auto spine = &path->curve()->get_pathvector();
     Outline outline;
     if (variable) {
         // A closed PowerStroke has two boundaries. Connecting them would
         // introduce a false intersection and collapse the seam to zero width.
-        if (spine->empty() || spine->size() > 2) return;
+        if (spine->empty() || spine->size() > 2) return fail(_("PowerStroke outline is empty or split. Check width handles."));
         for (auto const &contour : *spine) {
             auto line = polyline(Geom::PathVector(contour));
-            if (line.size() < 3) return;
+            if (line.size() < 3) return fail(_("PowerStroke boundary collapsed. Check caps and width."));
             if (line.front() != line.back()) line.push_back(line.front());
             outline.push_back(std::move(line));
         }
@@ -476,15 +602,15 @@ void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
         if (stroke == stack.begin() && path->curveBeforeLPE()) {
             spine = &path->curveBeforeLPE()->get_pathvector();
         } else {
-            if ((*stroke)->getCurrentShape() != path || (*stroke)->pathvector_after_effect != *spine) return;
+            if ((*stroke)->getCurrentShape() != path || (*stroke)->pathvector_after_effect != *spine) return fail(_("PowerStroke input is unavailable. Recalculate the stack or simplify preceding effects."));
             spine = &(*stroke)->pathvector_before_effect;
         }
     }
-    if (spine->size() != 1) return;
+    if (spine->size() != 1) return fail(_("Use a single continuous spine. Break apart subpaths."));
     bool closed = spine->front().closed();
-    if (variable && outline.size() != (closed ? 2u : 1u)) return;
+    if (variable && outline.size() != (closed ? 2u : 1u)) return fail(_("Check the PowerStroke outline and closed seam."));
     auto points = polyline(*spine);
-    if (points.size() < 2) return;
+    if (points.size() < 2) return fail(_("Degenerate or complex spine. Check nodes or simplify."));
 
     auto paint = std::make_unique<Ribbon>();
     paint->mode = effect->mapping;
@@ -499,6 +625,8 @@ void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
             for (auto &s : out) s.offset = 1 - s.offset;
         }
     };
+    Profile keys;
+    bool invalid = false;
     read(gradient, paint->ramp);
     if (paint->mode == PARALLEL) {
         auto extra = [&](PowerGradientRef const &ref, Ramp &out) {
@@ -509,23 +637,42 @@ void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
                     return;
                 }
             }
+            if (!ref.param_getSVGValue().empty()) invalid = true;
             out = paint->ramp;
         };
         auto source = effect->use_center ? effect->edge_source.get_value() : INDEPENDENT;
         if (source == LEFT) paint->right = paint->ramp;
         else extra(effect->right, paint->right);
         if (source == RIGHT) paint->ramp = paint->right;
-        if (effect->use_center) extra(effect->center, paint->center);
+        if (effect->use_center) {
+            extra(effect->center, paint->center);
+            if (!effect->inner_left.param_getSVGValue().empty()) extra(effect->inner_left, paint->inner_left);
+            if (!effect->inner_right.param_getSVGValue().empty()) extra(effect->inner_right, paint->inner_right);
+            if (!effect->positions.get_value().empty()) {
+                keys = effect->profile();
+                if (closed && keys.front()[0] == 0 && keys.back()[0] == 1) keys.pop_back();
+                if (effect->reverse) {
+                    std::reverse(keys.begin(), keys.end());
+                    for (auto &k : keys) k[0] = 1-k[0];
+                }
+                if (keys.size() > 1) {
+                    for (auto k : keys) {
+                        paint->stations.insert(k[0]);
+                        paint->authored.insert(k[0]);
+                    }
+                }
+            }
+        }
         paint->smooth = effect->smooth;
         if (paint->smooth) {
-            for (auto lane : {&paint->ramp, &paint->center, &paint->right}) {
+            for (auto lane : {&paint->ramp, &paint->center, &paint->right, &paint->inner_left, &paint->inner_right}) {
                 for (auto const &stop : *lane) paint->authored.insert(stop.offset);
                 if (!lane->empty()) *lane = smoothRamp(*lane);
             }
         }
     }
     if (paint->mode == ALONG || paint->mode == PARALLEL) {
-        for (auto lane : {&paint->ramp, &paint->center, &paint->right}) {
+        for (auto lane : {&paint->ramp, &paint->center, &paint->right, &paint->inner_left, &paint->inner_right}) {
             for (auto const &s : *lane) paint->stations.insert(s.offset);
         }
     }
@@ -537,7 +684,11 @@ void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
         rows.insert({-1., 1.});
         if (!paint->center.empty()) {
             rows.insert(0.);
-            if (paint->smooth) rows.insert({-.3, -.175, -.05, .05, .175, .3});
+            if (paint->extended()) {
+                if (!paint->inner_left.empty()) rows.insert(-.5);
+                if (!paint->inner_right.empty()) rows.insert(.5);
+                if (paint->smooth) for (int i = -7; i <= 7; ++i) rows.insert(i/8.);
+            } else if (paint->smooth) rows.insert({-.3, -.175, -.05, .05, .175, .3});
         }
     }
     for (auto const &s : paint->ramp) {
@@ -546,6 +697,7 @@ void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
     }
     paint->rows.assign(rows.begin(), rows.end());
     Caps caps{style.stroke_linecap.computed, style.stroke_linecap.computed};
+    std::array<bool, 2> tapered{};
     if (variable && !closed) {
         auto cap = [&](char const *key) {
             auto value = (*stroke)->getRepr()->attribute(key);
@@ -554,11 +706,36 @@ void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
             return SP_STROKE_LINECAP_BUTT;
         };
         caps = {cap("start_linecap_type"), cap("end_linecap_type")};
+        auto repr = (*stroke)->getRepr();
+        tapered = {!g_strcmp0(repr->attribute("start_linecap_type"), "zerowidth"),
+                   !g_strcmp0(repr->attribute("end_linecap_type"), "zerowidth")};
     }
     auto cache = effect->geometry.lock();
-    paint->strip = sections(points, closed, outline, drawing.stroke_width/2, caps, paint->stations,
+    // Probe intermediate bends without forcing corresponding mesh rows.
+    auto probes = paint->stations;
+    if (keys.size() > 1 && outline.empty()) {
+        for (int i = 1; i < 64; ++i) probes.insert(i/64.);
+    }
+    paint->strip = sections(points, closed, outline, drawing.stroke_width/2, caps, tapered, std::move(probes),
                             paint->mode, cache.get());
-    if (paint->strip.empty() || paint->strip.size()*rows.size() > 32000) return;
+    if (paint->strip.empty()) return fail(variable
+        ? _("Cannot match PowerStroke edges. Check sharp turns, caps and width handles.")
+        : _("Cannot follow spine. Check for zero length or a tight reversal."));
+    if (paint->strip.size()*rows.size() > 32000)
+        return fail(_("Over 32,000 samples. Reduce stops or strips, simplify the path or turn off smoothing."));
+    if (!keys.empty()) for (auto &section : paint->strip) {
+        auto k = interpolate(keys, section.u, closed);
+        double c = 2*k[2]-1;
+        section.positions = {paint->inner_left.empty() ? (c-1)/2 : 2*k[1]-1, c,
+                             paint->inner_right.empty() ? (c+1)/2 : 2*k[3]-1};
+        section.shifted = true;
+    }
+    if (cache && !paint->center.empty()) {
+        cache->samples = paint->strip;
+        cache->owner = path;
+    }
+    if (invalid) fail(_("Using the primary ramp for a missing strip. Restore its gradient with 2–256 stops."));
+    else effect->failures.erase(id);
     (variable ? drawing.fill : drawing.stroke).server = std::move(paint);
 }
 
@@ -609,7 +786,7 @@ Strip portableSections(Ribbon const &paint)
         auto const &a = paint.strip[i-1], &b = paint.strip[i];
         double change = 0;
         if (a.u != b.u) {
-            for (auto lane : {&paint.ramp, &paint.center, &paint.right}) {
+            for (auto lane : {&paint.ramp, &paint.center, &paint.right, &paint.inner_left, &paint.inner_right}) {
                 if (lane->empty()) continue;
                 auto x = sample(*lane, a.u, false), y = sample(*lane, b.u, true);
                 for (size_t k = 0; k < 4; ++k) change = std::max(change, std::abs(x[k]-y[k]));
@@ -621,6 +798,10 @@ Strip portableSections(Ribbon const &paint)
             result.push_back({std::lerp(a.u, b.u, f), (1-f)*a.center + f*b.center,
                               (1-f)*a.normal + f*b.normal, std::lerp(a.neg, b.neg, f),
                               std::lerp(a.pos, b.pos, f)});
+            result.back().shifted = a.shifted;
+            if (a.shifted) for (int k = 0; k < 3; ++k) {
+                result.back().positions[k] = std::lerp(a.positions[k], b.positions[k], f);
+            }
         }
         result.push_back(b);
     }
@@ -680,7 +861,8 @@ void writeSlices(XML::Node *layer, XML::Node *defs, std::string const &prefix, R
                 auto offset = std::clamp(Geom::dot(mid-p, q-p)/Geom::dot(q-p, q-p), 0., 1.);
                 for (double v : paint.rows) {
                     if (std::abs(v) > 1) continue;
-                    double t = std::lerp(offset, v < 0 ? 0. : 1., std::abs(v));
+                    double x = (a.layout(v)+b.layout(v))/2;
+                    double t = std::lerp(offset, x < 0 ? 0. : 1., std::abs(x));
                     appendStop(gradient, t, paint.colorAt(u, v, false));
                 }
             } else {
@@ -739,7 +921,8 @@ struct MeshSpan {
         if (b == a+1) return true;
         // Sections are piecewise linear across the width. Testing both
         // extremes and the center bounds the error for all intervening stops.
-        for (double v : {-bleed, 0., bleed}) {
+        for (double v : {-bleed, -.5, 0., .5, bleed}) {
+            if (std::abs(v) == .5 && !strip[a].shifted) continue;
             auto side = curve(v);
             for (size_t i = a+1; i <= b; ++i) {
                 // Stay inside the 2% overscan, even near a taper.
@@ -767,7 +950,7 @@ size_t colorSplit(Ribbon const &paint, MeshSpan const &span, double limit)
     auto first = s[span.a].u, last = s[span.b].u;
     size_t split = 0;
     if (first == last || !paint.smooth) return split;
-    for (auto lane : {&paint.ramp, &paint.center, &paint.right}) {
+    for (auto lane : {&paint.ramp, &paint.center, &paint.right, &paint.inner_left, &paint.inner_right}) {
         if (lane->empty()) continue;
         auto a = sample(*lane, first, false), b = sample(*lane, last, true);
         for (size_t i = span.a+1; i < span.b; ++i) {
@@ -903,7 +1086,7 @@ std::vector<MeshKnot> meshKnots(size_t size, Ribbon const &paint, Coordinate at)
 // clipping margin. Balanced retains the exact edge colors at nominal width.
 std::vector<double> meshWidth(Ribbon const &paint, Output quality)
 {
-    if (quality == Output::Maximum || !paint.smooth || paint.center.empty()) return paint.rows;
+    if (paint.extended() || quality == Output::Maximum || !paint.smooth || paint.center.empty()) return paint.rows;
     if (quality == Output::Compact) return {-bleed, -.21, 0., .21, bleed};
     return {-bleed, -1., -.2, 0., .2, 1., bleed};
 }
@@ -1007,6 +1190,82 @@ void writePortable(XML::Node *group, XML::Node *defs, std::string const &prefix,
 
 } // namespace
 
+unsigned LPEPowerGradient::canvasSide() const
+{
+    if (mapping != PARALLEL) return 0;
+    if (canvas_side == 3 && use_center && inner_left.get()) return 3;
+    if (canvas_side == 4 && use_center && inner_right.get()) return 4;
+    if (canvas_side == 1 && use_center && center.get()) return 1;
+    if (canvas_side == 2 && (sourceLane(2) == 0 || right.get())) return 2;
+    return 0;
+}
+
+unsigned LPEPowerGradient::sourceLane(unsigned side) const
+{
+    if ((side == 0 || side == 2) && mapping == PARALLEL && use_center) {
+        if (edge_source == RIGHT && right.get()) return 2;
+        if (edge_source == LEFT) return 0;
+    }
+    return side;
+}
+
+LPEPowerGradient::Guides LPEPowerGradient::canvasGuides(SPPath *path, bool fill)
+{
+    Guides guides;
+    if (!isVisible() || !path->curve()) return guides;
+    // Use the same sampled centerline, normal intersections, transforms and
+    // crossing order as the live renderer. Skip its synthetic cap overscan.
+    NRStyleData drawing(path->style);
+    auto paint = dynamic_cast<Ribbon const *>((fill ? drawing.fill : drawing.stroke).server.get());
+    if (!paint || paint->strip.size() < 2) return guides;
+    auto first = paint->strip.begin();
+    auto last = paint->strip.end() - 1;
+    while (first < last && (first+1)->u == 0) ++first;
+    while (last > first && (last-1)->u == 1) --last;
+    if (first == last) return guides;
+    auto affine = path->i2dt_affine();
+    auto add = [&](double offset, Point p, unsigned side = 0) {
+        guides[side].push_back({reverse ? 1-offset : offset, p * affine});
+    };
+    if (paint->mode == PARALLEL) {
+        // Section::at maps logical rows through the local position profile.
+        // Parameterize every lane by the spine, never by its own edge length.
+        constexpr std::array rows{-1., 0., 1., -.5, .5};
+        for (unsigned side : {0u, 3u, 1u, 4u, 2u}) {
+            if (side == 1 && (!use_center || !center.get())) continue;
+            if (side == 3 && paint->inner_left.empty()) continue;
+            if (side == 4 && paint->inner_right.empty()) continue;
+            if (sourceLane(side) == 2 && !right.get()) continue;
+            guides[side].reserve(last - first + 1);
+            for (auto s = first; s <= last; ++s) add(s->u, s->at(rows[side]), side);
+        }
+    } else if (paint->mode == ALONG) {
+        for (auto s = first; s <= last; ++s) add(s->u, s->at(0));
+    } else {
+        // Show a transverse ruler halfway along the spine. Interpolate both
+        // sides separately, falling back to a wider station at a pinch.
+        auto hi = std::lower_bound(first+1, last+1, .5, [](Section const &s, double t){ return s.u < t; });
+        auto lo = hi - 1;
+        double t = (.5-lo->u)/(hi->u-lo->u);
+        auto at = [&](double v) { return (1-t)*lo->at(v) + t*hi->at(v); };
+        if (Geom::L2(at(1)-at(-1)) < 1e-7) {
+            lo = hi = std::max_element(first, last+1, [](auto &a, auto &b){return a.pos+a.neg < b.pos+b.neg;});
+        }
+        if (paint->mode == ACROSS) {
+            add(0, at(-1));
+            add(.5, at(0));
+            add(1, at(1));
+        } else {
+            add(0, at(0));
+            add(1, at(-1));
+        }
+    }
+    if (reverse) {
+        for (auto &guide : guides) std::reverse(guide.begin(), guide.end());
+    }
+    return guides;
+}
+
 SPLPEItem *LPEPowerGradient::flatten(SPLPEItem *item, Output output)
 {
     auto path = dynamic_cast<SPPath *>(item);
@@ -1055,6 +1314,166 @@ SPLPEItem *LPEPowerGradient::flatten(SPLPEItem *item, Output output)
     path->deleteObject(false);
     group->setAttribute("id", id);
     return result;
+}
+
+// The Node tool uses the same sampled sections as live paint. No helper
+// paths, warning flags or canvas coordinates are written into the drawing.
+static Ribbon *ribbon(NRStyleData &drawing)
+{
+    if (auto r = dynamic_cast<Ribbon *>(drawing.fill.server.get())) return r;
+    return dynamic_cast<Ribbon *>(drawing.stroke.server.get());
+}
+
+class StripHandle final : public LPEKnotHolderEntity {
+    size_t key;
+    unsigned lane;
+
+    Point locate(Point const *move) const {
+        auto pg = static_cast<LPEPowerGradient *>(_effect);
+        auto profile = pg->profile();
+        if (key >= profile.size() || pg->mapping != LPEPowerGradient::PARALLEL || !pg->use_center ||
+            (lane == 1 && !pg->inner_left.get()) || (lane == 3 && !pg->inner_right.get())) return Point(Geom::infinity(), Geom::infinity());
+        auto cache = pg->geometry.lock();
+        std::unique_ptr<NRStyleData> drawing;
+        Strip const *samples;
+        if (cache && cache->owner == item) samples = &cache->samples;
+        else {
+            drawing = std::make_unique<NRStyleData>(item->style);
+            auto paint = ribbon(*drawing);
+            if (!paint) return Point(Geom::infinity(), Geom::infinity());
+            samples = &paint->strip;
+        }
+        auto &k = profile[key];
+        double u = pg->reverse ? 1-k[0] : k[0];
+        auto it = std::lower_bound(samples->begin(), samples->end(), u,
+                                   [](auto &s, double u) { return s.u < u; });
+        if (it == samples->end()) return Point(Geom::infinity(), Geom::infinity());
+        auto const &b = *it;
+        auto const &a = it == samples->begin() ? b : *std::prev(it);
+        double f = a.u == b.u ? 1 : (u-a.u)/(b.u-a.u);
+        auto p = (1-f)*a.center + f*b.center;
+        auto n = (1-f)*a.normal + f*b.normal;
+        auto l = std::lerp(a.neg, b.neg, f), r = std::lerp(a.pos, b.pos, f);
+        if (std::min(l, r) < 1e-6) return Point(Geom::infinity(), Geom::infinity());
+        if (move) {
+            auto distance = Geom::dot(*move-p, n);
+            auto x = .5 + .5*distance/(distance < 0 ? l : r);
+            k[lane] = std::clamp(x, lane == 1 ? .005 : lane == 2 && !pg->inner_left.get() ? .01 : k[lane-1]+.005,
+                                    lane == 3 ? .995 : lane == 2 && !pg->inner_right.get() ? .99 : k[lane+1]-.005);
+            pg->setProfile(profile);
+            pg->update_helperpath();
+        }
+        return p + (2*k[lane]-1)*(k[lane] < .5 ? l : r)*n;
+    }
+
+public:
+    StripHandle(LPEPowerGradient *pg, size_t key, unsigned lane)
+        : LPEKnotHolderEntity(pg), key(key), lane(lane) {}
+    Point knot_get() const override { return locate(nullptr); }
+    void knot_set(Point const &p, Point const &, unsigned) override { locate(&p); }
+};
+
+void LPEPowerGradient::addKnotHolderEntities(KnotHolder *holder, SPItem *item)
+{
+    if (mapping != PARALLEL || !use_center) return;
+    auto keys = profile();
+    auto path = dynamic_cast<SPPath *>(item);
+    if (path && path->curveBeforeLPE() && !path->curveBeforeLPE()->get_pathvector().empty() &&
+        path->curveBeforeLPE()->get_pathvector().front().closed() &&
+        keys.front()[0] == 0 && keys.back()[0] == 1) keys.pop_back();
+    for (size_t i = 0; i < keys.size(); ++i) {
+        for (unsigned lane : {1u, 2u, 3u}) {
+            if ((lane == 1 && !inner_left.get()) || (lane == 3 && !inner_right.get())) continue;
+            auto knot = new StripHandle(this, i, lane);
+            knot->create(nullptr, item, holder, CANVAS_ITEM_CTRL_TYPE_LPE, "PowerGradient",
+                         _("Drag across the width to position this strip"));
+            holder->add(knot);
+        }
+    }
+}
+
+void LPEPowerGradient::addCanvasIndicators(SPLPEItem const *item, std::vector<Geom::PathVector> &out)
+{
+    if (!overlay || !isVisible()) return;
+    NRStyleData drawing(item->style);
+    auto paint = ribbon(drawing);
+    Geom::PathVector marks;
+    auto mark = [&](Point p, Point q) {
+        Geom::Path line(p);
+        line.appendNew<Geom::LineSegment>(q);
+        marks.push_back(line);
+    };
+    auto path = dynamic_cast<SPPath const *>(item);
+    Outline outlines;
+    if (path && path->curve() && path->hasPathEffectOfType(POWERSTROKE)) {
+        for (auto const &part : path->curve()->get_pathvector()) {
+            auto line = polyline(Geom::PathVector(part));
+            if (line.size() < 2) continue;
+            if (line.front() != line.back()) line.push_back(line.front());
+            outlines.push_back(std::move(line));
+        }
+    }
+    if (paint) {
+        auto const &s = paint->strip;
+        for (size_t i = 1; i < s.size(); ++i) {
+            auto &a = s[i-1], &b = s[i];
+            auto d = b.center-a.center;
+            if (Geom::L2(d) < 1e-7) continue;
+            // Edge running backwards, radius exceeding bend radius or a
+            // sudden switch between competing boundary intersections.
+            bool ambiguous = false;
+            if (!outlines.empty() && b.u > 0 && b.u < 1) {
+                widths(outlines, b.center, b.normal, (a.neg+a.pos)/2, &ambiguous);
+            }
+            if (ambiguous || Geom::dot(d,b.at(-1)-a.at(-1)) < 0 || Geom::dot(d,b.at(1)-a.at(1)) < 0 ||
+                Geom::L2(a.normal-b.normal)*std::max(b.neg,b.pos) > Geom::L2(d) ||
+                std::abs(a.neg-b.neg)+std::abs(a.pos-b.pos) > 4*Geom::L2(d))
+                mark(b.at(-1), b.at(1));
+        }
+    }
+    // Mark missing matches even when the failed render supplied no strip.
+    if (!paint && path && path->curveBeforeLPE() && !outlines.empty()) {
+        auto spine = polyline(path->curveBeforeLPE()->get_pathvector());
+        for (size_t i = 1; i < spine.size(); ++i) {
+            auto p = spine[i-1], q = spine[i];
+            auto n = Geom::unit_vector(q-p);
+            auto hit = widths(outlines, (p+q)/2, Point(-n.y(),n.x()), -1);
+            if (hit.first < 0 || !std::isfinite(hit.first + hit.second)) mark(p, q);
+        }
+    }
+    // Check individual outline contours for self-intersections.
+    if (path && path->curve()) {
+        for (auto const &part : path->curve()->get_pathvector()) {
+            auto line = polyline(Geom::PathVector(part));
+            for (size_t i = 1; i < line.size(); ++i) {
+                for (size_t j = i+2; j < line.size(); ++j) {
+                    auto a = line[i-1], b = line[i], c = line[j-1], d = line[j];
+                    if (i == 1 && j+1 == line.size() && a == d) continue;
+                    // Half-open segments count a crossing at a node once.
+                    auto denom = Geom::cross(b-a,d-c);
+                    if (std::abs(denom) < 1e-12) continue;
+                    double t = Geom::cross(c-a,d-c)/denom, u = Geom::cross(c-a,b-a)/denom;
+                    if (t >= 0 && t < 1 && u >= 0 && u < 1) {
+                        auto intersection = a + t*(b-a);
+                        for (auto dir : {Geom::unit_vector(b-a), Geom::unit_vector(d-c)}) {
+                            auto size = std::max(Geom::L2(b-a), Geom::L2(d-c));
+                            mark(intersection-size*dir, intersection+size*dir);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (!marks.empty()) out.push_back(std::move(marks));
+}
+
+std::string LPEPowerGradient::diagnostic(SPPath *path)
+{
+    if (!isVisible()) return {};
+    NRStyleData drawing(path->style);
+    auto found = failures.find(path->getId() ? path->getId() : "(unnamed)");
+    if (found == failures.end()) return {};
+    return found->first + " — " + found->second;
 }
 
 } // namespace Inkscape::LivePathEffect

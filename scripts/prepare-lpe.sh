@@ -5,20 +5,26 @@ src=$1
 applied() {
     git apply --reverse --check --directory="$src" "$1" 2>/dev/null
 }
-if ! applied inkscape-1.4.4-quality.patch; then
-    if ! applied inkscape-1.4.4-mesh.patch; then
-        if ! applied inkscape-1.4.4.patch; then
-            git apply --directory="$src" inkscape-1.4.4.patch
+if ! applied inkscape-1.4.4-studio.patch; then
+    if ! applied inkscape-1.4.4-quality.patch; then
+        if ! applied inkscape-1.4.4-mesh.patch; then
+            if ! applied inkscape-1.4.4.patch; then
+                git apply --directory="$src" inkscape-1.4.4.patch
+            fi
+            git apply --directory="$src" inkscape-1.4.4-mesh.patch
         fi
-        git apply --directory="$src" inkscape-1.4.4-mesh.patch
+        if ! applied inkscape-1.4.4-parallel.patch; then
+            git apply --directory="$src" inkscape-1.4.4-parallel.patch
+        fi
+        git apply --directory="$src" inkscape-1.4.4-quality.patch
     fi
-    if ! applied inkscape-1.4.4-parallel.patch; then
-        git apply --directory="$src" inkscape-1.4.4-parallel.patch
+    if ! applied inkscape-1.4.4-opacity.patch; then
+        git apply --directory="$src" inkscape-1.4.4-opacity.patch
     fi
-    git apply --directory="$src" inkscape-1.4.4-quality.patch
+    git apply --directory="$src" inkscape-1.4.4-studio.patch
 fi
-if ! applied inkscape-1.4.4-opacity.patch; then
-    git apply --directory="$src" inkscape-1.4.4-opacity.patch
+if ! applied inkscape-1.4.4-guides.patch; then
+    git apply --directory="$src" inkscape-1.4.4-guides.patch
 fi
 for file in src/lpe-powergradient.{cpp,h} src/powergradient-editor.cpp; do
     dest="$src/src/live_effects/${file##*/}"

@@ -2,6 +2,70 @@
 
 Run `python3 tests/verify.py` after `scripts/build.sh`. For the Fedora 45 private library, run `scripts/fedora/package.sh` and `tests/fedora.sh`. The latter installs and removes the package inside a temporary home. Keep a separate copy for any test involving flattening or overwriting an SVG.
 
+## Development build · strip positions, presets and diagnostics
+
+The editor here is **Path → Path Effects**. Use the Gradient tool for on-canvas edits. Fill and Stroke retains its standard controls. Test changes with the development executable and a disposable profile. Never open the reference originals for writing.
+
+```sh
+./scripts/build.sh
+export INKSCAPE_PROFILE_DIR="$PWD/build/test-profile"
+export XDG_CACHE_HOME="$PWD/build/cache"
+python3 tests/verify.py
+# Focused checks, also included above
+python3 tests/taper.py --inkscape "$PWD/build/native/bin/inkscape"
+python3 tests/strips.py
+build/native/bin/inkscape build/strips/broken.svg --actions='power-gradient-studio:find' -o build/strips/diagnostic.png
+```
+
+### Collapsed cap regression
+
+The synthetic pair in `tests/fixtures/taper` shares a PowerStroke outline. In `taper.svg` the saved spine ends 0.001 drawing unit beyond its zero-width tip. In `control.svg` it ends exactly on the tip. A failed end intersection used to discard the entire parallel paint. Run `tests/taper.py` with `--baseline` only against an affected build. The test changes all five center stops to green, then independently hides Power Gradient. It counts changed pixels on white at 1200 px wide and requires identical alpha for the color edit.
+
+| Case | Green center | Ordinary paint |
+| --- | ---: | ---: |
+| Taper before repair | 0 | 0 |
+| Taper after repair | 136,572 | 138,396 |
+| Control after repair | 136,580 | 138,396 |
+
+The fix accepts zero radius only for a failed open-end match with a declared zero-width cap and an outline vertex within 0.00001 times the spine length. The excessive-intersection guard still rejects the match. Only affected parallel ribbons get additional clipped overscan outside the edge rows to stabilize antialias coverage. The stored outline, spine, widths and color stops stay unchanged. The suite also checks nearby spine and width edits, a single center stop, regenerated outlines, reopen, mesh and portable output.
+
+### Canvas guides
+
+1. Open [Ribbons.svg](../examples/Ribbons.svg), select the gold ribbon and press **G**. Count five curved guides. Click **Inner right** on the canvas and confirm that Path Effects selects the corresponding strip. Click a stop on **Inner left** in the panel to switch back.
+2. Drag the second inner-right stop. Check the saved SVG after the drag, undo and redo. In an isolated Wayland run the offset went from 0.68 to 0.48403198, back to 0.68 and then to 0.48403198. Double-clicking the left guide added a fourth stop to that gradient alone.
+3. Apply one linked treatment to multiple paths and use left colors for both edges. Click the right edge and check that the shared edge strip is selected. Drag an interior stop. Verify that only its shared gradient changes across the linked paths. Disable Centerline and check for just two edge guides.
+4. Inspect Stroke paint in Fill and Stroke for the standard Inkscape controls. Hide the effect and check the ordinary SVG gradient.
+
+### Station and treatment checks
+
+- Open [Ribbons.svg](../examples/Ribbons.svg). Drag an interior diamond with the Node tool, then type an **Across** value. Verify that the diamond follows the number. Add and remove a station and inner strip. Undo and redo. Save and reopen. Inspect the spine, width controls and stop counts. Try the center reset on a tapered tip.
+- Save the gold treatment and apply it linked to several paths, then independently to another path. Hover over the linked count. Use **Select linked paths** and compare the count with the selection. Drag a stop and move a station. Confirm that every linked path changes and independent paths stay fixed. Detach one, undo and redo, then repeat the edits. Duplicate a linked path and an independent path. Save, reopen and clean up definitions.
+- Open another copy with the same IDs. Copy a linked object into it and save. Check that the pasted preset and all five ramp IDs are distinct from their namesakes and that the new instance resolves to the pasted resources. The preset list shows IDs. Reopen its expander after paste.
+- Open `build/strips/broken.svg`. Find fallbacks and expect only `steel`. Create a linear gradient and confirm the warning clears. Check `hidden.svg` and `fixed.svg` for silence. The headless action reports the selected count. Regular export emits one stderr message per object and reason until recovery. On `crossing.svg`, toggle the advisory overlay in the Node tool. Inspect the crossing and tight bends. Repeat the export with indicators enabled and check that no marks are embedded.
+- The same native command implementation supports `power-gradient-studio:save NAME`, `linked NAME`, `independent NAME`, `detach`, `members`, `positions U L C R ...` and `find`. Use `select-by-id` first except for `find`. Use the preset's `#id` if names collide. For example, run the following from the project root.
+
+```sh
+build/native/bin/inkscape examples/Ribbons.svg \
+  --actions='select-by-id:gold;power-gradient-studio:save Amber;select-clear;select-by-id:steel,taper;power-gradient-studio:linked Amber' \
+  -o build/strips/amber.svg
+```
+
+In the 900 px stock Inkscape comparisons, mean maximum channel error across the full page was 0.566 for the four ribbons as Balanced mesh and 1.778 for portable SVG, on a 0–255 scale. The synthetic taper measured 0.477 and 0.295 respectively. Inspect individual edges as well as averages. Translucent overlapping portable slices can show fine streaks. An extra strip retains its own longitudinal stop list, but smooth four- and five-strip cross sections approximate smoothstep with 1/8-unit steps on each logical half. The geometry overlay is a heuristic on sampled curves. Multiple possible intersections can be intentional. A collapsed or excessively complex outline can leave too little geometry to mark.
+
+### Development measurements
+
+Local Fedora 45 tests used the unoptimized `scripts/build.sh` build, matching 1.4.4 executables, isolated profiles and headless Sway on Wayland. They did not exercise GNOME/Mutter or a tablet. The running editor showed a 25-path linked update from 48% to 38.515% (rounded), undo and redo, 24 members after detach and 25 after undo. A separate two-document paste remapped the preset and all five ramp IDs. The desktop tests used disposable drawing copies.
+
+Use the 1,000-tuft command below with each development executable instead of the packaged launcher. Three whole-process exports per scene with diagnostics off gave the following medians. Both PNGs matched the previous build byte for byte. Timing variation is too small to claim a speedup.
+
+| 1,600 × 1,000 PNG | Original | Updated |
+| --- | ---: | ---: |
+| Standard | 6.99 s | 6.92 s |
+| Smooth | 9.45 s | 9.40 s |
+
+For the linked sample, arrange 25 synthetic `parallel.tuft` paths with the `FUR` spine on a 5 × 5 grid, save a preset and link them all. Render before and after moving the shared fourth center stop from 48% to 39%. Four-run median whole-process times were 339/343 ms with the old renderer and 329/334 ms with the new one. The old renderer can display these shared three-strip vectors but has no preset editor. In an already running development `--shell`, select one path, then alternate `power-gradient-studio:positions 0.5 0.25 0.4 0.75;query-width` and the same action at 0.5 center. Discard two warm-ups. Median command round trips over 20 changes were 1.54 ms for an independent path and 33.7 ms for 25 linked paths. These measure mutation and bounds queries, excluding GUI repaint. Canvas responsiveness was checked separately by dragging in Sway.
+
+
 ## Editor checks
 
 These steps use the [synthetic test sheet](../examples/Parallel.svg) and a fresh drawing. The [panel screenshot](images/studio/editor.png) shows the three-gradient ribbon from [Studio.svg](../examples/Studio.svg) with the third centerline stop selected at 32%.

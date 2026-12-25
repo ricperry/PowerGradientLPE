@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 
+#include <array>
+#include <map>
 #include <memory>
+
 #include "live_effects/effect.h"
 #include "live_effects/parameter/bool.h"
 #include "live_effects/parameter/enum.h"
+#include "live_effects/parameter/hidden.h"
 #include "object/sp-paint-server-reference.h"
 
 class SPStyle;
 class SPPath;
 class SPLinearGradient;
+class SPGradient;
 
 namespace Inkscape {
 struct NRStyleData;
+class Selection;
 
 namespace LivePathEffect {
 
@@ -52,6 +58,18 @@ public:
     void doOnApply(SPLPEItem const *) override;
     void doOnRemove(SPLPEItem const *) override;
     Gtk::Widget *newWidget() override;
+    // Keep physical guide selection separate from the editable vector.
+    // Linked edges can have distinct curves but the same stop handles.
+    struct GuidePoint { double offset; Geom::Point point; };
+    using Guide = std::vector<GuidePoint>;
+    using Guides = std::array<Guide, 5>;
+    Guides canvasGuides(SPPath *path, bool fill);
+    unsigned canvasSide() const;
+    unsigned sourceLane(unsigned side) const;
+    unsigned canvasLane() const { return sourceLane(canvasSide()); }
+    static SPGradient *laneVector(SPPath *path, unsigned lane, bool edit);
+    unsigned canvas_side = 0;
+
     static void applyPaint(SPStyle const &style, NRStyleData &drawing);
     using Output = PowerGradientOutput;
     static SPLPEItem *flatten(SPLPEItem *item, Output output = Output::Portable);
@@ -65,7 +83,31 @@ private:
     BoolParam reverse;
     BoolParam use_center, smooth;
     EnumParam<unsigned> edge_source;
-    PowerGradientRef center, right;
+    PowerGradientRef center, right, inner_left, inner_right, primary_ref;
+    // The global Set Custom Defaults command must never capture a
+    // document's identity, preset membership or local station data.
+    struct DocumentParam final : HiddenParam {
+        using HiddenParam::HiddenParam;
+        void param_update_default(char const *) override {}
+    };
+    DocumentParam positions, preset, preset_name;
+    mutable std::map<std::string, std::string> failures;
+    bool overlay = false;
+    friend class StripHandle;
+    void addKnotHolderEntities(KnotHolder *, SPItem *) override;
+    void addCanvasIndicators(SPLPEItem const *, std::vector<Geom::PathVector> &) override;
+public:
+    // One station shared by all interior lanes. The order is invariant
+    // under linear interpolation between successive stations.
+    using Station = std::array<double, 4>; // arc length, inner left, center, inner right
+    using Profile = std::vector<Station>;
+    Profile profile() const;
+    void setProfile(Profile const &);
+    void setting(char const *key, std::string const &value);
+    static Gtk::Widget *studio();
+    static std::string command(Selection *, std::string const &);
+    std::string diagnostic(SPPath *);
+    std::string scope(SPPath *);
 };
 
 } // namespace LivePathEffect

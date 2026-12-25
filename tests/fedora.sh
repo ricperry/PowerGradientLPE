@@ -26,7 +26,8 @@ sha256sum -c "$testdir/profile"
 if "$manager" install; then exit 1; fi
 "$app" status
 "$app" run --action-list | sort >"$testdir/new"
-diff -u "$testdir/stock" <(grep -Ev '^power-gradient-flatten(-mesh(-compact|-maximum)?)?:' "$testdir/new")
+diff -u "$testdir/stock" <(grep -Ev '^power-gradient-(studio|flatten(-mesh(-compact|-maximum)?)?):' "$testdir/new")
+grep '^power-gradient-studio:' "$testdir/new"
 grep '^power-gradient-flatten:' "$testdir/new"
 for suffix in '' -compact -maximum; do
     grep "^power-gradient-flatten-mesh$suffix:" "$testdir/new"

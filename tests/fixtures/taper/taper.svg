@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="480" height="200">
+  <defs>
+    <linearGradient id="swashLeft" gradientUnits="userSpaceOnUse" x1="24" y1="90" x2="422" y2="90">
+      <stop offset="0" style="stop-color:#133445;stop-opacity:1"/>
+      <stop offset="0.5" style="stop-color:#008399;stop-opacity:1"/>
+      <stop offset="1" style="stop-color:#ffddaa;stop-opacity:1"/>
+    </linearGradient>
+    <inkscape:path-effect effect="powerstroke" id="swashProfile" is_visible="true" lpeversion="1" offset_points=".18,26 | .44,36 | .81,24" not_jump="false" sort_points="true" interpolator_type="CentripetalCatmullRom" interpolator_beta="0.2" start_linecap_type="zerowidth" linejoin_type="round" miter_limit="4" scale_width="1" end_linecap_type="zerowidth" message=""/>
+    <inkscape:path-effect id="swashPaint" effect="powergradient" mapping="parallel" is_visible="true" reverse="false" lpeversion="1" smooth_shading="true" powergradient-right="#swashRight" powergradient-center="#swashCenter" use_center="true" edge_source="independent"/>
+    <linearGradient id="swashRight" gradientUnits="userSpaceOnUse" x1="24" y1="90" x2="422" y2="90">
+      <stop offset="0" style="stop-color:#dc4732;stop-opacity:1"/>
+      <stop offset="1" style="stop-color:#71407a;stop-opacity:1"/>
+    </linearGradient>
+    <linearGradient id="swashCenter" gradientUnits="userSpaceOnUse" x1="24" y1="90" x2="422" y2="90">
+      <stop offset="0" style="stop-color:#232a4a;stop-opacity:1"/>
+      <stop offset="0.25" style="stop-color:#558899;stop-opacity:1"/>
+      <stop offset="0.5" style="stop-color:#ddfafa;stop-opacity:1"/>
+      <stop offset="0.75" style="stop-color:#558899;stop-opacity:1"/>
+      <stop offset="1" style="stop-color:#363658;stop-opacity:1"/>
+    </linearGradient>
+  </defs>
+  <path id="swash" style="fill:url(#swashLeft);stroke:none" inkscape:original-d="M30 138 C140 -25 270 165 450.001 65" inkscape:path-effect="#swashProfile;#swashPaint" d="m 30,138 c 5.091944,-4.62172 13.426747,-11.09157 23.378074,-16.91377 10.233737,-5.98742 20.337232,-10.25753 30.468365,-13.12391 7.143605,-2.02112 13.325249,-3.08404 18.928441,-3.98353 7.00548,-1.12461 13.82019,-1.63925 20.58749,-1.74834 11.05864,-0.17827 23.22917,0.70477 37.31701,2.65693 7.023,0.97319 14.39313,2.19054 22.53578,3.6714 7.72559,1.405 13.87947,2.57947 23.0901,4.31276 33.65249,6.33285 75.02613,14.01463 116.74303,10.76746 11.15232,-0.86807 21.66085,-2.4588 31.48152,-4.71263 11.40537,-2.61752 22.87389,-6.64035 34.03977,-11.8342 C 417.70906,93.537813 437.83355,75.432038 450,65 c -6.9438,2.189105 -17.48267,4.698961 -29.92197,6.355062 -12.72184,1.693716 -25.5696,2.276944 -39.07733,1.877002 -10.78992,-0.319473 -20.59693,-1.208676 -30.31205,-2.151758 -8.30679,-0.80637 -16.80346,-1.87995 -25.92444,-3.375558 -16.83826,-2.761044 -32.99391,-6.488013 -51.1259,-11.190392 -17.55529,-4.552817 -35.37805,-9.605995 -52.44358,-13.6359 -8.88497,-2.098122 -17.3902,-3.880508 -25.66685,-5.259056 -9.56692,-1.593454 -19.12423,-2.747352 -28.66823,-3.229444 -19.61316,-0.990709 -38.75263,0.897102 -56.78452,7.16084 C 99.221318,45.321092 89.236037,50.525241 80.263041,57.104459 73.226378,62.26391 66.62647,68.777334 60.645776,76.369675 52.284728,86.983823 45.911422,98.695436 40.819928,110.12423 35.839777,121.30309 32.310026,131.74014 30,138 Z"/>
+</svg>

@@ -1,0 +1,152 @@
+diff --git a/src/actions/actions-paths.cpp b/src/actions/actions-paths.cpp
+index a4476bd..538a4fd 100644
+--- a/src/actions/actions-paths.cpp
++++ b/src/actions/actions-paths.cpp
+@@ -275,6 +275,7 @@ static const std::vector<std::vector<Glib::ustring>> raw_data_path =
+     {"app.path-break-apart",         N_("Break Apart"),              SECTION, N_("Break selected paths into subpaths")},
+     {"app.path-split",               N_("Split Apart"),              SECTION, N_("Split selected paths into non-overlapping sections")},
+     {"app.path-fracture",            N_("Fracture"),                 SECTION, N_("Fracture one or more overlapping objects into all possible segments")},
++    {"app.power-gradient-studio",    N_("Power Gradient presets and checks"), SECTION, N_("Manage treatments or select paths using fallback paint")},
+     {"app.power-gradient-flatten",   N_("Flatten Power Gradient to Portable SVG"), SECTION, N_("Convert one Power Gradient to a group of SVG paths")},
+     {"app.power-gradient-flatten-mesh", N_("Flatten Power Gradient to Mesh"), SECTION, N_("Convert one Power Gradient to an editable mesh")},
+     {"app.path-flatten",             NC_("Path flatten", "Flatten"), SECTION, N_("Flatten one or more overlapping objects into their visible parts")},
+@@ -313,6 +314,12 @@ void add_actions_path(InkscapeApplication *app)
+     auto gradient = [app](PowerGradientOutput output) {
+         return sigc::bind(sigc::ptr_fun(&flatten_power_gradient), app, output);
+     };
++    gapp->add_action_with_parameter("power-gradient-studio", Glib::VariantType("s"),
++        [app](Glib::VariantBase const &value) {
++            auto cmd = Glib::VariantBase::cast_dynamic<Glib::Variant<Glib::ustring>>(value).get();
++            auto result = Inkscape::LivePathEffect::LPEPowerGradient::command(app->get_active_selection(), cmd.raw());
++            g_print("%s\n", result.c_str());
++        });
+     gapp->add_action("power-gradient-flatten", gradient(PowerGradientOutput::Portable));
+     gapp->add_action("power-gradient-flatten-mesh", gradient(PowerGradientOutput::Balanced));
+     gapp->add_action("power-gradient-flatten-mesh-compact", gradient(PowerGradientOutput::Compact));
+diff --git a/src/display/nr-style.cpp b/src/display/nr-style.cpp
+index fda81ab..e5c0104 100644
+--- a/src/display/nr-style.cpp
++++ b/src/display/nr-style.cpp
+@@ -156,9 +156,7 @@ NRStyleData::NRStyleData(SPStyle const *style, SPStyle const *context_style)
+     stroke.set(style_stroke);
+     stroke.opacity = SP_SCALE24_TO_FLOAT(style->stroke_opacity.value);
+     stroke_width = style->stroke_width.computed;
+-    if (stroke.server || fill.server) {
+-        LivePathEffect::LPEPowerGradient::applyPaint(*style, *this);
+-    }
++    LivePathEffect::LPEPowerGradient::applyPaint(*style, *this);
+     hairline = style->stroke_extensions.hairline;
+     switch (style->stroke_linecap.computed) {
+         case SP_STROKE_LINECAP_ROUND:
+diff --git a/src/gradient-chemistry.cpp b/src/gradient-chemistry.cpp
+index 2fb7500..3f39142 100644
+--- a/src/gradient-chemistry.cpp
++++ b/src/gradient-chemistry.cpp
+@@ -312,6 +312,7 @@ SPGradient *sp_gradient_fork_vector_if_necessary(SPGradient *gr)
+ #ifdef SP_GR_VERBOSE
+     g_message("sp_gradient_fork_vector_if_necessary(%p)", gr);
+ #endif
++    if (gr && !g_strcmp0(gr->getRepr()->attribute("powergradient-owned"), "linked")) return gr;
+     // Some people actually prefer their gradient vectors to be shared...
+     Inkscape::Preferences *prefs = Inkscape::Preferences::get();
+     if (!prefs->getBool("/options/forkgradientvectors/value", true))
+diff --git a/src/id-clash.cpp b/src/id-clash.cpp
+index be0330d..01f5c9e 100644
+--- a/src/id-clash.cpp
++++ b/src/id-clash.cpp
+@@ -59,6 +59,10 @@ const char *href_like_attributes[] = {"inkscape:connection-end",
+                                       "inkscape:path-effect",
+                                       "powergradient-center",
+                                       "powergradient-right",
++                                      "powergradient-inner-left",
++                                      "powergradient-inner-right",
++                                      "powergradient-primary",
++                                      "powergradient-preset",
+                                       "inkscape:perspectiveID",
+                                       "inkscape:linked-fill",
+                                       "inkscape:tiled-clone-of",
+diff --git a/src/live_effects/lpeobject.cpp b/src/live_effects/lpeobject.cpp
+index 2f520c8..33e2d77 100644
+--- a/src/live_effects/lpeobject.cpp
++++ b/src/live_effects/lpeobject.cpp
+@@ -113,6 +113,7 @@ Inkscape::XML::Node* LivePathEffectObject::write(Inkscape::XML::Document *xml_do
+ bool LivePathEffectObject::is_similar(LivePathEffectObject *that)
+ {
+     if (that) {
++        if (this != that && !g_strcmp0(getRepr()->attribute("effect"), "powergradient")) return false;
+         const char *thisid = this->getId();
+         const char *thatid = that->getId();
+         if (!thisid || !thatid || strcmp(thisid, thatid) != 0) {
+diff --git a/src/object/sp-gradient.cpp b/src/object/sp-gradient.cpp
+index 7b1406f..a2009fa 100644
+--- a/src/object/sp-gradient.cpp
++++ b/src/object/sp-gradient.cpp
+@@ -113,6 +113,9 @@ void SPGradient::setPinned(bool pinned)
+  */
+ bool SPGradient::isEquivalent(SPGradient *that)
+ {
++    // Independent treatments may happen to have exactly the same stops.
++    if (this != that && (getRepr()->attribute("powergradient-owned") ||
++                         that->getRepr()->attribute("powergradient-owned"))) return false;
+     //TODO Make this work for mesh gradients
+
+     bool status = false;
+diff --git a/src/object/sp-object.cpp b/src/object/sp-object.cpp
+index 52f5fb3..36f6531 100644
+--- a/src/object/sp-object.cpp
++++ b/src/object/sp-object.cpp
+@@ -482,6 +482,9 @@ void SPObject::requestOrphanCollection() {
+     } else if (is<Inkscape::ColorProfile>(this)) {
+         // leave it
+     } else if (is<LivePathEffectObject>(this)) {
++        // Named treatments belong to the document even without instances.
++        auto name = getRepr()->attribute("preset_name");
++        if (name && *name && !g_strcmp0(getRepr()->attribute("effect"), "powergradient")) return;
+         document->queueForOrphanCollection(this);
+     } else {
+         document->queueForOrphanCollection(this);
+diff --git a/src/ui/clipboard.cpp b/src/ui/clipboard.cpp
+index 100d1f1..cde4274 100644
+--- a/src/ui/clipboard.cpp
++++ b/src/ui/clipboard.cpp
+@@ -1299,13 +1299,24 @@ void ClipboardManagerImpl::_copyUsedDefs(SPItem *item)
+                 if (lpeobj) {
+                   auto repr = lpeobj->getRepr();
+                   // Include even an inactive center or a temporarily hidden parallel ramp.
+-                  for (auto key : {"powergradient-center", "powergradient-right"}) {
+-                      auto href = repr->attribute(key);
++                  auto copy_ramps = [&](auto node) {
++                    for (auto key : {"powergradient-center", "powergradient-right", "powergradient-inner-left",
++                                     "powergradient-inner-right", "powergradient-primary"}) {
++                      auto href = node->attribute(key);
+                       if (href && *href == '#') {
+                           if (auto gradient = cast<SPLinearGradient>(lpeobj->document->getObjectById(href + 1))) {
+                               _copyGradient(gradient);
+                           }
+                       }
++                    }
++                  };
++                  copy_ramps(repr);
++                  auto master = repr->attribute("powergradient-preset");
++                  if (master && *master == '#') {
++                      if (auto obj = cast<LivePathEffectObject>(lpeobj->document->getObjectById(master+1))) {
++                          copy_ramps(obj->getRepr());
++                          _copyNode(obj->getRepr(), _doc, _defs);
++                      }
+                   }
+                   _copyNode(repr, _doc, _defs);
+                 }
+diff --git a/src/ui/dialog/livepatheffect-editor.cpp b/src/ui/dialog/livepatheffect-editor.cpp
+index d64605d..a741e2d 100644
+--- a/src/ui/dialog/livepatheffect-editor.cpp
++++ b/src/ui/dialog/livepatheffect-editor.cpp
+@@ -174,6 +174,9 @@ LivePathEffectEditor::LivePathEffectEditor()
+         return Gtk::EVENT_SEQUENCE_NONE;
+     });
+
++    auto studio = Inkscape::LivePathEffect::LPEPowerGradient::studio();
++    _LPEContainer.pack_start(*studio, Gtk::PACK_SHRINK);
++    _LPEContainer.reorder_child(*studio, 1);
+     setMenu();
+     add(_LPEContainer);
+     selection_info();
