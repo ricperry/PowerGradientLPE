@@ -11,6 +11,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <span>
 #include <sstream>
 #include <2geom/bezier-curve.h>
 
@@ -28,7 +29,7 @@
 #include "display/nr-style.h"
 #include "helper/geom.h"
 #include "object/sp-linear-gradient.h"
-#include "object/sp-path.h"
+#include "object/sp-shape.h"
 #include "style.h"
 #include "ui/knot/knot-holder.h"
 #include "ui/knot/knot-holder-entity.h"
@@ -78,10 +79,11 @@ bool flatten(Line &out, Point a, Point b, Point c, Point d, unsigned depth)
            flatten(out, mid, right, cd, d, depth+1);
 }
 
-Line polyline(Geom::PathVector const &paths)
+Line polyline(Geom::Path const &path)
 {
-    if (paths.size() != 1 || paths.front().empty()) return {};
-    auto curves = pathv_to_linear_and_cubic_beziers(paths);
+    if (path.empty()) return {};
+    auto curves = pathv_to_linear_and_cubic_beziers(Geom::PathVector(path));
+    if (curves.empty()) return {};
     Line line{curves.front().initialPoint()};
     for (auto const &curve : curves.front()) {
         if (auto cubic = dynamic_cast<Geom::CubicBezier const *>(&curve)) {
@@ -97,19 +99,27 @@ Line polyline(Geom::PathVector const &paths)
 // PowerStroke offsets the same spine in both directions. At a crossing,
 // the nearest boundary can belong to the other pass. Match opposite hits
 // by symmetry, tangent alignment and continuity along this traversal.
-std::pair<double, double> widths(Outline const &contours, Point p, Point normal, double previous, bool *ambiguous = nullptr)
+std::pair<double, double> widths(std::span<Line const> contours, Point p, Point normal, double previous, bool *ambiguous = nullptr)
 {
-    struct Hit { double width, alignment; };
+    // A sheared section measures distances across the face, not along
+    // the longer ray through the corner. Keep hit scores in those units.
+    bool bevel = Geom::dot(normal, normal) > 1 + 1e-12;
+    double scale = bevel ? Geom::L2(normal) : 1;
+    if (bevel) normal /= scale;
+    struct Hit { double width, alignment; int sign; };
     std::vector<Hit> negative, positive;
     for (auto const &outline : contours) {
         for (size_t i = 1; i < outline.size(); ++i) {
             auto a = outline[i-1] - p, edge = outline[i] - outline[i-1];
             auto denom = Geom::cross(edge, normal);
             if (std::abs(denom) < 1e-12) continue;
-            double t = -Geom::cross(a, normal) / denom;
+            // Half-open crossings count a shared vertex just once.
+            auto side = Geom::cross(a, normal);
+            if (bevel && (side >= 0) == (Geom::cross(outline[i]-p, normal) >= 0)) continue;
+            double t = -side / denom;
             if (t < -1e-8 || t > 1.00000001) continue;
-            double w = Geom::dot(a + t*edge, normal);
-            Hit hit{std::abs(w), std::abs(denom) / Geom::L2(edge)};
+            double w = Geom::dot(a + t*edge, normal) / scale;
+            Hit hit{std::abs(w), std::abs(denom) / Geom::L2(edge), denom > 0 ? 1 : -1};
             if (w <= 0) negative.push_back(hit);
             if (w >= 0) positive.push_back(hit);
         }
@@ -117,6 +127,23 @@ std::pair<double, double> widths(Outline const &contours, Point p, Point normal,
     double best = std::numeric_limits<double>::infinity();
     std::pair<double,double> result{best, best};
     if (negative.size() > 64 || positive.size() > 64) return {-1, -1};
+    if (bevel) {
+        // PowerStroke can double back inside a join. Its hidden diagonal
+        // and the overlapping side are not boundaries of the painted face.
+        // Walk inward from infinity, retaining only silhouette crossings.
+        auto exposed = [](std::vector<Hit> &hits) {
+            std::sort(hits.begin(), hits.end(), [](auto a, auto b) { return a.width > b.width; });
+            int winding = 0;
+            auto out = hits.begin();
+            for (auto hit : hits) {
+                if (!winding || winding + hit.sign == 0) *out++ = hit;
+                winding += hit.sign;
+            }
+            hits.erase(out, hits.end());
+        };
+        exposed(negative);
+        exposed(positive);
+    }
     if (ambiguous) *ambiguous = negative.size() > 1 || positive.size() > 1;
     for (auto l : negative) {
         for (auto r : positive) {
@@ -136,9 +163,13 @@ struct Section {
     double u;
     Point center, normal;
     double neg, pos;
+    // An asymmetric offset for rounded caps and trimmed inside joins.
     Point tip{0, 0};
     bool recovered = false;
 
+    // At a bevel, normal includes a tangential shear. Its projection
+    // across the segment is one, keeping the supplied width unchanged.
+    bool bevel = false;
     bool shifted = false;
     std::array<double, 3> positions{-.5, 0, .5};
 
@@ -168,7 +199,7 @@ constexpr double bleed = 1.02;
 struct PowerGradientGeometry {
     Outline outline;
     Strip samples;
-    SPPath const *owner = nullptr;
+    SPShape const *owner = nullptr;
     std::map<std::array<double, 5>, std::pair<double, double>> hits;
 
     std::pair<double, double> lookup(Point p, Point n, double previous) {
@@ -188,9 +219,86 @@ std::shared_ptr<PowerGradientGeometry> LPEPowerGradient::beginEditing()
 
 namespace {
 
-Strip sections(Line const &spine, bool closed, Outline const &outline, double radius,
+// On the inside of a tight turn the offset can run backwards, even
+// across several chords of a curve. Trim that fold at the intersection
+// of the two advancing edges. The outside of the corner stays intact.
+void trimJoins(Strip &strip, bool closed, double radius)
+{
+    auto count = strip.size() - closed;
+    if (count < 4) return;
+    for (double side : {-bleed, bleed}) {
+        auto at = [&](size_t i) -> Section & { return strip[i % count]; };
+        auto edge = [&](size_t i) { return at(i).at(side); };
+        auto advance = [&](size_t i) {
+            return Geom::dot(edge(i+1)-edge(i), at(i+1).center-at(i).center);
+        };
+        // Work in the middle copy so a fold can straddle the closed seam.
+        // Bound the search even for paths full of tight reversals.
+        auto budget = 4*count;
+        for (size_t k = count; k+1 < count + strip.size() && budget; ++k) {
+            if (!at(k).bevel && !at(k+1).bevel) continue;
+            // A clipped join advances around a stationary center. Test
+            // its inner edge against the incoming face instead.
+            if (at(k).center == at(k+1).center) {
+                auto incoming = at(k).center-at(k-1).center;
+                if (Geom::dot(edge(k+1)-edge(k), incoming) >= 0) continue;
+            } else if (advance(k) >= -1e-10) continue;
+            auto origin = (at(k).center + at(k+1).center)/2;
+            size_t a = k, b = k+1;
+            while (budget && b-a+2 < count && (closed || (a > count && b+1 < 2*count))) {
+                --budget;
+                if (advance(a-1) <= 1e-12) { --a; continue; }
+                if (advance(b) <= 1e-12) { ++b; continue; }
+                auto p = edge(a), q = edge(b);
+                auto l = edge(a-1)-p, r = edge(b+1)-q;
+                auto det = Geom::cross(l, r);
+                if (std::abs(det) < 1e-12) break;
+                double t = Geom::cross(q-p, r)/det, u = Geom::cross(q-p, l)/det;
+                if (t > 1 || u > 1) {
+                    // Advance the nearer end first so a long straight
+                    // edge can meet a run of short curve chords.
+                    if (t > 1 && (u <= 1 || Geom::L2(edge(a-1)-origin) < Geom::L2(edge(b+1)-origin))) --a;
+                    else ++b;
+                    continue;
+                }
+                // A miter can stop just short of the other curved edge.
+                if (t*Geom::L2(l) < -radius || u*Geom::L2(r) < -radius) break;
+                auto join = p + t*l;
+                // Move just this side. Section::at adds tip to both
+                // edges, whereas the normal has opposite signs.
+                for (size_t j = a; j <= b; ++j) {
+                    auto &s = at(j);
+                    auto delta = (join - s.at(side)) / (2*side*radius);
+                    s.normal += delta;
+                    s.tip += side < 0 ? -delta : delta;
+                    s.bevel = true;
+                }
+                k = b-1;
+                break;
+            }
+        }
+    }
+    if (closed && strip.front().tip != Point(0, 0)) {
+        strip.back().normal = strip.front().normal;
+        strip.back().tip = strip.front().tip;
+        strip.back().bevel = true;
+    }
+}
+
+Strip sections(Line spine, bool closed, Outline const &outline, double radius, double miter_limit,
                Caps caps, std::array<bool, 2> tapered, std::set<double> stations, unsigned mode, PowerGradientGeometry *cache)
 {
+    // A redundant node on a straight face must not truncate the join.
+    // Compact only the sampling copy, leaving the editable nodes intact.
+    size_t used = 1;
+    for (size_t i = 1; i < spine.size(); ++i) {
+        if (used > 1) {
+            auto a = spine[used-1] - spine[used-2], b = spine[i] - spine[used-1];
+            if (Geom::dot(a, b) > 0 && std::abs(Geom::cross(a, b)) <= 1e-12 * Geom::dot(a, b)) --used;
+        }
+        spine[used++] = spine[i];
+    }
+    spine.resize(used);
     std::vector<double> distance{0};
     Line tangents;
     for (size_t i = 1; i < spine.size(); ++i) {
@@ -201,6 +309,7 @@ Strip sections(Line const &spine, bool closed, Outline const &outline, double ra
     double length = distance.back();
     if (!(length > 0) || !std::isfinite(length)) return {};
     Line normals;
+    constexpr double corner = 1.001; // distinguish joins from flattened smooth curves
     std::vector<double> miters;
     stations.insert({0, 1});
     for (size_t i = 0; i < spine.size(); ++i) {
@@ -214,6 +323,35 @@ Strip sections(Line const &spine, bool closed, Outline const &outline, double ra
         normals.emplace_back(-tangent.y(), tangent.x());
         miters.push_back(2 / Geom::L2(a+b));
         stations.insert(distance[i] / length);
+    }
+
+    // Throwing away the miter immediately after the corner folds the
+    // inner rail back over itself whenever a stop lies inside its setback.
+    // Relax the shear over twice the setback so both rails advance, even
+    // with overscan. Short faces interpolate directly between their joins.
+    std::vector<double> reach(spine.size());
+    std::vector<double> shear_scale(spine.size(), 1);
+    for (size_t i = 0; i < spine.size(); ++i) {
+        if (miters[i] >= corner) {
+            auto half = radius;
+            if (!outline.empty()) {
+                // The outer PowerStroke join may be round or clipped.
+                // Use the longer hit on the bisector for the setback.
+                auto [l, r] = widths(outline, spine[i], normals[i] * miters[i], -1);
+                if (l < 0 || !std::isfinite(l+r)) return {};
+                half = std::max(l, r);
+            }
+            // Cap an acute exterior miter with a line tangent to the
+            // round join. The setback becomes tan(turn/4) instead of
+            // tan(turn/2). Both faces still project to a full radius.
+            if (outline.empty() && miters[i] > std::max(2., miter_limit)) {
+                shear_scale[i] = 1 / (1 + miters[i]);
+            }
+            reach[i] = 2 * half * std::sqrt(miters[i]*miters[i] - 1) * shear_scale[i];
+        }
+        if (!i || reach[i-1] + reach[i] >= distance[i] - distance[i-1]) continue;
+        if (reach[i-1]) stations.insert((distance[i-1] + reach[i-1]) / length);
+        if (reach[i]) stations.insert((distance[i] - reach[i]) / length);
     }
 
     // Straight segments of PowerStroke can still change width.
@@ -231,15 +369,28 @@ Strip sections(Line const &spine, bool closed, Outline const &outline, double ra
         size_t i = std::min<size_t>(end - distance.begin(), distance.size()-1);
         double t = (s-distance[i-1]) / (distance[i]-distance[i-1]);
         auto p = (1-t)*spine[i-1] + t*spine[i];
-        // A corner uses the bisector only at the join. Stops inside straight
-        // segments must keep the segment's own normal.
         auto tangent = tangents[i-1];
         auto perpendicular = Point(-tangent.y(), tangent.x());
         bool first = t < 1e-9, last = t > 1-1e-9;
-        auto n0 = first || miters[i-1] < 1.001 ? normals[i-1] : perpendicular;
-        auto n1 = last || miters[i] < 1.001 ? normals[i] : perpendicular;
-        auto n = Geom::unit_vector((1-t)*n0 + t*n1);
-        double left = radius * (first ? miters[i-1] : last ? miters[i] : 1), right = left;
+        bool bevel = reach[i-1] || reach[i];
+        Point n;
+        double left = radius;
+        if (bevel) {
+            auto span = distance[i] - distance[i-1];
+            bool short_face = reach[i-1] + reach[i] >= span;
+            auto shear = [&](size_t k, double fraction) {
+                if (!reach[k]) return 0.;
+                double weight = short_face ? 1-fraction : std::max(0., 1-fraction*span/reach[k]);
+                return weight * shear_scale[k] * miters[k] * Geom::dot(normals[k], tangent);
+            };
+            n = perpendicular + tangent * (shear(i-1, t) + shear(i, 1-t));
+        } else {
+            auto n0 = first || miters[i-1] < corner ? normals[i-1] : perpendicular;
+            auto n1 = last || miters[i] < corner ? normals[i] : perpendicular;
+            n = Geom::unit_vector((1-t)*n0 + t*n1);
+            if (first || last) left *= miters[first ? i-1 : i];
+        }
+        double right = left;
         bool recovered = false;
         if (!outline.empty()) {
             // Approach endpoints from inside so a butt cap isn't mistaken for a side.
@@ -278,10 +429,26 @@ Strip sections(Line const &spine, bool closed, Outline const &outline, double ra
                 recovered = true;
             }
         }
+        // Insert the incoming and outgoing sides of the clipped corner
+        // at the same station. trimJoins joins the inside edges.
+        auto vertex = first ? i-1 : i;
+        if (vertex < tangents.size() && shear_scale[vertex] < 1 && u == distance[vertex]/length) {
+            auto face = [&](Point axis) {
+                auto shift = shear_scale[vertex] * miters[vertex] * Geom::dot(normals[vertex], axis);
+                return Point(-axis.y(), axis.x()) + axis * shift;
+            };
+            p = spine[vertex];
+            result.push_back({u, p, face(vertex ? tangents[vertex-1] : tangents.back()), left, right});
+            result.back().bevel = true;
+            n = face(tangents[vertex]);
+        }
         result.push_back({u, p, n, left, right});
+        result.back().bevel = bevel && Geom::L2(n - perpendicular) > 1e-9;
         result.back().recovered = recovered && mode == LPEPowerGradient::PARALLEL;
     }
 
+    // PowerStroke sections already use the measured outline on both sides.
+    if (outline.empty() && radius > 0) trimJoins(result, closed, radius);
     if (!closed) {
         for (bool start : {true, false}) {
             int cap = caps[start ? 0 : 1];
@@ -385,7 +552,14 @@ Ramp smoothRamp(Ramp const &input)
 // to live objects cross the boundary to the rendering thread.
 class Ribbon final : public DrawingPaintServer {
 public:
-    Strip strip;
+    // A move-to starts a new distance domain. Keep section runs disjoint
+    // even when endpoints coincide, and share the ramps and paint server.
+    struct Part {
+        Strip strip;
+        size_t first, count; // subpaths in the final d (two for a closed PowerStroke)
+        bool closed;
+    };
+    std::vector<Part> parts;
     Ramp ramp, center, right, inner_left, inner_right;
     bool extended() const { return !inner_left.empty() || !inner_right.empty(); }
     std::set<double> stations, authored;
@@ -393,10 +567,11 @@ public:
     unsigned mode;
     bool smooth = false;
     bool high_quality = false;
-    StripCurve profile;
+    std::array<StripCurve, 2> profiles;
     bool reversed = false;
 
-    void position(Section &section) const {
+    void position(Section &section, Part const &part) const {
+        auto const &profile = profiles[part.closed];
         if (profile.keys.empty()) return;
         auto k = profile.at(reversed ? 1-section.u : section.u);
         double c = 2*k[2]-1;
@@ -436,6 +611,11 @@ public:
             return a;
         }
         auto c = sample(lane(v), u, lower);
+        if (mode == PARALLEL && center.empty() && v == 0) {
+            // A geometric midpoint in a two-edge gradient has no color stop.
+            auto left = sample(ramp, u, lower);
+            for (size_t k = 0; k < 4; ++k) c[k] = (left[k] + c[k])/2;
+        }
         if (smooth && !center.empty() && v != 0 && std::abs(v) < 1) {
             // A quadratic shoulder meets a straight flank tangentially at
             // 30% of each half-width. Both sides leave the spine horizontally.
@@ -455,6 +635,7 @@ public:
     }
 
     // A null sampling argument requests just the opaque coverage mesh.
+    void appendMesh(cairo_pattern_t *, Part const &, double opacity, RibbonSampling *) const;
     CairoPatternUniqPtr makeMesh(double opacity, RibbonSampling *sampling) const;
     cairo_pattern_t *create_pattern(cairo_t *, Geom::OptRect const &, double opacity) const override;
 };
@@ -651,7 +832,7 @@ void LPEPowerGradient::watchDisplayScale()
 
 void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
 {
-    auto path = dynamic_cast<SPPath *>(style.object);
+    auto path = dynamic_cast<SPShape *>(style.object);
     if (!path || !path->hasPathEffectOfType(POWERGRADIENT)) return;
 
     auto stack = path->getPathEffects();
@@ -684,18 +865,9 @@ void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
     if (!gradient || gradient->vector.stops.size() < 2 || gradient->vector.stops.size() > 256) return fail(_("Use a linear gradient with 2–256 stops on the stroke or PowerStroke fill."));
     if (!variable && (style.vector_effect.stroke || !(drawing.stroke_width > 0))) return fail(_("Use a positive, scaling stroke width."));
 
-    auto spine = &path->curve()->get_pathvector();
-    Outline outline;
+    auto const &output = path->curve()->get_pathvector();
+    auto spine = &output;
     if (variable) {
-        // A closed PowerStroke has two boundaries. Connecting them would
-        // introduce a false intersection and collapse the seam to zero width.
-        if (spine->empty() || spine->size() > 2) return fail(_("PowerStroke outline is empty or split. Check width handles."));
-        for (auto const &contour : *spine) {
-            auto line = polyline(Geom::PathVector(contour));
-            if (line.size() < 3) return fail(_("PowerStroke boundary collapsed. Check caps and width."));
-            if (line.front() != line.back()) line.push_back(line.front());
-            outline.push_back(std::move(line));
-        }
         // A cached d can be displayed on load before the stack is evaluated.
         if (stroke == stack.begin() && path->curveBeforeLPE()) {
             spine = &path->curveBeforeLPE()->get_pathvector();
@@ -704,12 +876,6 @@ void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
             spine = &(*stroke)->pathvector_before_effect;
         }
     }
-    if (spine->size() != 1) return fail(_("Use a single continuous spine. Break apart subpaths."));
-    bool closed = spine->front().closed();
-    if (variable && outline.size() != (closed ? 2u : 1u)) return fail(_("Check the PowerStroke outline and closed seam."));
-    auto points = polyline(*spine);
-    if (points.size() < 2) return fail(_("Degenerate or complex spine. Check nodes or simplify."));
-
     auto paint = std::make_unique<Ribbon>();
     // CLI exports can have a GDK display. Capture the actual application
     // mode here so rendering threads only read their immutable snapshot.
@@ -756,14 +922,18 @@ void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
             if (!effect->inner_right.param_getSVGValue().empty()) extra(effect->inner_right, paint->inner_right, 4);
             bool dragging = preview && !preview->keys.empty();
             if (dragging || !effect->positions.get_value().empty()) {
-                paint->profile = dragging ? StripCurve(preview->keys, effect->smoothPositions(), closed)
-                                          : effect->positionCurve(closed);
                 paint->reversed = effect->reverse;
-                if (paint->profile.keys.size() > 1) {
-                    for (auto const &k : paint->profile.keys) {
-                        double u = paint->reversed ? 1-k[0] : k[0];
-                        paint->stations.insert(u);
-                        paint->authored.insert(u);
+                for (bool closed : {false, true}) {
+                    if (std::none_of(spine->begin(), spine->end(), [=](auto &p){ return p.closed() == closed; })) continue;
+                    auto &profile = paint->profiles[closed];
+                    profile = dragging ? StripCurve(preview->keys, effect->smoothPositions(), closed)
+                                       : effect->positionCurve(closed);
+                    if (profile.keys.size() > 1) {
+                        for (auto const &k : profile.keys) {
+                            double u = paint->reversed ? 1-k[0] : k[0];
+                            paint->stations.insert(u);
+                            paint->authored.insert(u);
+                        }
                     }
                 }
             }
@@ -800,10 +970,9 @@ void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
         if (paint->mode == MIRRORED) rows.insert({-s.offset, s.offset});
         if (paint->mode == ACROSS) rows.insert(2*s.offset - 1);
     }
-    paint->rows.assign(rows.begin(), rows.end());
     Caps caps{style.stroke_linecap.computed, style.stroke_linecap.computed};
     std::array<bool, 2> tapered{};
-    if (variable && !closed) {
+    if (variable) {
         auto cap = [&](char const *key) {
             auto value = (*stroke)->getRepr()->attribute(key);
             if (!g_strcmp0(value, "round")) return SP_STROKE_LINECAP_ROUND;
@@ -816,22 +985,59 @@ void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
                    !g_strcmp0(repr->attribute("end_linecap_type"), "zerowidth")};
     }
     auto cache = effect->geometry.lock();
-    // Probe intermediate bends without forcing corresponding mesh rows.
-    auto probes = paint->stations;
-    paint->profile.probes(probes, paint->reversed);
-    if (paint->profile.keys.size() > 1 && outline.empty()) {
-        for (int i = 1; i < 64; ++i) probes.insert(i/64.);
+    // PowerStroke 1.3+ emits boundaries in input order, one per open
+    // spine and two per closed spine. Never intersect a neighboring stroke.
+    size_t next = 0, sections_total = 0, largest = 0;
+    double limit = style.stroke_linejoin.computed == SP_STROKE_LINEJOIN_MITER ? drawing.miter_limit : 1;
+    for (auto const &component : *spine) {
+        if (component.empty()) {
+            if (!variable) ++next;
+            continue;
+        }
+        bool closed = component.closed();
+        size_t count = variable && closed ? 2 : 1;
+        Outline outline;
+        if (variable) {
+            if (next + count > output.size()) return fail(_("Check the PowerStroke outline and closed seam."));
+            for (size_t i = next; i < next + count; ++i) {
+                auto line = polyline(output[i]);
+                if (line.size() < 3) return fail(_("PowerStroke boundary collapsed. Check caps and width."));
+                if (line.front() != line.back()) line.push_back(line.front());
+                outline.push_back(std::move(line));
+            }
+        }
+        auto points = polyline(component);
+        if (points.size() < 2) return fail(_("Degenerate or complex spine. Check nodes or simplify."));
+        auto const &profile = paint->profiles[closed];
+        auto probes = paint->stations;
+        profile.probes(probes, paint->reversed);
+        if (profile.keys.size() > 1 && !variable) {
+            for (int i = 1; i < 64; ++i) probes.insert(i/64.);
+        }
+        auto strip = sections(std::move(points), closed, outline, drawing.stroke_width/2, limit, caps, tapered,
+                              std::move(probes), paint->mode, paint->parts.empty() ? cache.get() : nullptr);
+        if (strip.empty()) return fail(variable
+            ? _("Cannot match PowerStroke edges. Check sharp turns, caps and width handles.")
+            : _("Cannot follow spine. Check for zero length or a tight reversal."));
+        // A section can bend at the spine when a sharp join is trimmed.
+        // Include that bend even in mappings without a center color stop.
+        if (!rows.count(0.) && std::any_of(strip.begin(), strip.end(), [](auto const &s) {
+                return s.bevel && s.tip != Point(0, 0);
+            })) rows.insert(0.);
+        largest = std::max(largest, strip.size());
+        if (largest*rows.size() > 32000)
+            return fail(_("Over 32,000 samples. Reduce stops or strips, simplify the path or turn off smoothing."));
+        sections_total += strip.size();
+        if (sections_total*rows.size() > 256000) return fail(_("Over 256,000 samples. Simplify the compound path or reduce strips."));
+        auto &part = paint->parts.emplace_back(std::move(strip), next, count, closed);
+        for (auto &section : part.strip) paint->position(section, part);
+        next += count;
     }
-    paint->strip = sections(points, closed, outline, drawing.stroke_width/2, caps, tapered, std::move(probes),
-                            paint->mode, cache.get());
-    if (paint->strip.empty()) return fail(variable
-        ? _("Cannot match PowerStroke edges. Check sharp turns, caps and width handles.")
-        : _("Cannot follow spine. Check for zero length or a tight reversal."));
-    if (paint->strip.size()*rows.size() > 32000)
-        return fail(_("Over 32,000 samples. Reduce stops or strips, simplify the path or turn off smoothing."));
-    for (auto &section : paint->strip) paint->position(section);
+    paint->rows.assign(rows.begin(), rows.end());
+    if (paint->parts.empty()) return fail(_("No drawable subpaths."));
+    if (next != output.size()) return fail(_("Check the PowerStroke outline and closed seam."));
     if (cache && !paint->center.empty()) {
-        cache->samples = paint->strip;
+        cache->samples = paint->parts.front().strip;
         cache->owner = path;
     }
     if (invalid) fail(_("Using the primary ramp for a missing strip. Restore its gradient with 2–256 stops."));
@@ -880,11 +1086,11 @@ void writeStops(XML::Node *vector, Ribbon const &paint)
 
 // Portable SVG has no two-dimensional paint. Approximate longitudinal
 // changes with transverse gradients, also on a perfectly straight path.
-Strip portableSections(Ribbon const &paint)
+Strip portableSections(Ribbon const &paint, Ribbon::Part const &part)
 {
-    Strip result{paint.strip.front()};
-    for (size_t i = 1; i < paint.strip.size(); ++i) {
-        auto const &a = paint.strip[i-1], &b = paint.strip[i];
+    Strip result{part.strip.front()};
+    for (size_t i = 1; i < part.strip.size(); ++i) {
+        auto const &a = part.strip[i-1], &b = part.strip[i];
         double change = 0;
         if (a.u != b.u) {
             for (auto lane : {&paint.ramp, &paint.center, &paint.right, &paint.inner_left, &paint.inner_right}) {
@@ -893,7 +1099,7 @@ Strip portableSections(Ribbon const &paint)
                 for (size_t k = 0; k < 4; ++k) change = std::max(change, std::abs(x[k]-y[k]));
             }
         }
-        if (paint.profile.smooth) for (int k = 0; k < 3; ++k) {
+        if (paint.profiles[part.closed].smooth) for (int k = 0; k < 3; ++k) {
             change = std::max(change, 2*std::abs(a.positions[k]-b.positions[k]));
         }
         int steps = std::ceil(std::min({64. * change, 64., Geom::L2(b.center-a.center)}));
@@ -902,8 +1108,10 @@ Strip portableSections(Ribbon const &paint)
             result.push_back({std::lerp(a.u, b.u, f), (1-f)*a.center + f*b.center,
                               (1-f)*a.normal + f*b.normal, std::lerp(a.neg, b.neg, f),
                               std::lerp(a.pos, b.pos, f)});
+            result.back().tip = (1-f)*a.tip + f*b.tip;
+            result.back().bevel = a.bevel || b.bevel;
             result.back().shifted = a.shifted;
-            if (paint.profile.smooth) paint.position(result.back());
+            if (paint.profiles[part.closed].smooth) paint.position(result.back(), part);
             else if (a.shifted) for (int k = 0; k < 3; ++k) {
                 result.back().positions[k] = std::lerp(a.positions[k], b.positions[k], f);
             }
@@ -913,11 +1121,12 @@ Strip portableSections(Ribbon const &paint)
     return result;
 }
 
-void writeSlices(XML::Node *layer, XML::Node *defs, std::string const &prefix, Ribbon const &paint)
+void writeSlices(XML::Node *layer, XML::Node *defs, std::string const &prefix, Ribbon const &paint,
+                 Ribbon::Part const &part)
 {
     Strip dense;
     if (paint.mode == PARALLEL) {
-        dense = portableSections(paint);
+        dense = portableSections(paint, part);
     } else {
         auto vector = child(defs, "svg:linearGradient");
         vector->setAttribute("id", prefix);
@@ -934,15 +1143,24 @@ void writeSlices(XML::Node *layer, XML::Node *defs, std::string const &prefix, R
             break;
         }
     }
-    auto const &strip = dense.empty() ? paint.strip : dense;
+    auto const &strip = dense.empty() ? part.strip : dense;
     for (size_t i = 1; i < strip.size(); ++i) {
         auto const &a = strip[i-1], &b = strip[i];
         auto start = a.at(-bleed), end = a.at(bleed);
         auto next = b.at(-bleed), far = b.at(bleed);
         // Split a mirrored round cap into two fans. Their common apex is
         // the center of the cap and their color runs radially outward.
-        bool fan = paint.mode == MIRRORED && a.center == b.center;
-        for (int side = 0; side < (fan ? 2 : 1); ++side) {
+        bool fan = paint.mode == MIRRORED && a.center == b.center && !a.bevel;
+        // A trimmed section bends at the spine. Keep that vertex when
+        // tessellating, and project each half onto its own gradient.
+        bool split = !fan && (a.bevel || b.bevel) && (a.tip != Point(0,0) || b.tip != Point(0,0));
+        for (int side = 0; side < (fan || split ? 2 : 1); ++side) {
+            if (split) {
+                start = a.center;
+                next = b.center;
+                end = a.at(side ? bleed : -bleed);
+                far = b.at(side ? bleed : -bleed);
+            }
             Point p, q;
             if (fan) {
                 start = next = a.center;
@@ -951,6 +1169,9 @@ void writeSlices(XML::Node *layer, XML::Node *defs, std::string const &prefix, R
                 p = a.center;
                 q = (a.at(side ? 1 : -1) + b.at(side ? 1 : -1))/2;
                 p = 2*p - q; // center is the middle of the mirrored ramp
+            } else if (paint.mode == ALONG && a.center == b.center) {
+                p = a.center;
+                q = (end+far)/2;
             } else if (paint.mode == ALONG) {
                 double du = b.u-a.u;
                 if (du > 1e-10) {
@@ -966,21 +1187,38 @@ void writeSlices(XML::Node *layer, XML::Node *defs, std::string const &prefix, R
             } else {
                 p = (a.at(-1)+b.at(-1))/2;
                 q = (a.at(1)+b.at(1))/2;
+                if (split) {
+                    auto center = (a.center+b.center)/2;
+                    if (side) p = 2*center-q;
+                    else q = 2*center-p;
+                }
+                if ((a.bevel || b.bevel) && a.center != b.center) {
+                    // The tile edges skew through a turn, but the gradient
+                    // still measures perpendicular distance from this face.
+                    auto axis = Geom::unit_vector(b.center - a.center);
+                    q -= axis * Geom::dot(q-p, axis);
+                }
             }
             if (Geom::L2(q-p) < 1e-10) continue;
             auto id = prefix + "-" + std::to_string(2*i+side);
             auto gradient = child(defs, "svg:linearGradient");
             gradient->setAttribute("id", id);
             double alpha = 1;
-            if (paint.mode == PARALLEL) {
+            if (paint.mode == ALONG && a.center == b.center) {
+                // Both sides of this join share a single longitudinal color.
+                auto color = paint.colorAt(a.u, 0, false);
+                alpha = color[3];
+                appendStop(gradient, 0, color);
+                appendStop(gradient, 1, color);
+            } else if (paint.mode == PARALLEL) {
                 double u = (a.u+b.u)/2;
                 auto mid = (a.center+b.center)/2;
                 auto offset = std::clamp(Geom::dot(mid-p, q-p)/Geom::dot(q-p, q-p), 0., 1.);
                 Section middle{u};
-                if (paint.profile.smooth) paint.position(middle);
+                if (paint.profiles[part.closed].smooth) paint.position(middle, part);
                 for (double v : paint.rows) {
                     if (std::abs(v) > 1) continue;
-                    double x = paint.profile.smooth ? middle.layout(v) : (a.layout(v)+b.layout(v))/2;
+                    double x = paint.profiles[part.closed].smooth ? middle.layout(v) : (a.layout(v)+b.layout(v))/2;
                     double t = std::lerp(offset, x < 0 ? 0. : 1., std::abs(x));
                     auto color = paint.colorAt(u, v, false);
                     alpha = std::min(alpha, color[3]);
@@ -1002,6 +1240,9 @@ void writeSlices(XML::Node *layer, XML::Node *defs, std::string const &prefix, R
             // coverage for nearly opaque tiles, tapering it to zero where
             // the paint fades out. Fully opaque strokes tolerate more bleed.
             auto bleedAlong = translucent ? 0.3 * alpha * alpha : 1.5;
+            if (split) {
+                bleedAlong = std::min(bleedAlong, .015*a.neg);
+            }
             auto extend = [bleedAlong](Point x, Point y) {
                 auto v = x-y;
                 return x + v * std::min(0.5, bleedAlong/std::max(1e-9, Geom::L2(v)));
@@ -1014,6 +1255,13 @@ void writeSlices(XML::Node *layer, XML::Node *defs, std::string const &prefix, R
             slice->setAttribute("d", "M" + vertex(start, next) + " " + vertex(next, start) +
                                      " " + vertex(far, end) + " " + vertex(end, far) + "Z");
             slice->setAttribute("fill", "url(#" + id + ")");
+            if (split && !translucent) {
+                // The longitudinal overlap vanishes at a fan's apex.
+                // Cover the shared antialiased edge with the same paint.
+                slice->setAttribute("stroke", "url(#" + id + ")");
+                slice->setAttributeSvgDouble("stroke-width", .02*a.neg);
+                slice->setAttribute("stroke-linejoin", "round");
+            }
         }
     }
 }
@@ -1023,8 +1271,9 @@ void writeSlices(XML::Node *layer, XML::Node *defs, std::string const &prefix, R
 // Mirrored round caps have constant distance and uniform angular samples.
 struct MeshSpan {
     Ribbon const &paint;
+    Ribbon::Part const &part;
     size_t a, b;
-    Strip const &strip = paint.strip;
+    Strip const &strip = part.strip;
 
     double time(size_t i) const {
         double length = strip[b].u - strip[a].u;
@@ -1036,13 +1285,13 @@ struct MeshSpan {
             size_t i = a+1;
             while (i < b && time(i) < t) ++i;
             double f = (t - time(i-1)) / (time(i) - time(i-1));
-            if (paint.profile.smooth) {
+            if (paint.profiles[part.closed].smooth) {
                 // A stop can cut a cubic anywhere. Evaluate the actual row at
                 // the fitting coordinate, even between two geometry probes.
                 // For constant straight sections this recovers the exact cubic.
                 auto l = strip[i-1], r = strip[i];
                 l.u = r.u = std::lerp(l.u, r.u, f);
-                paint.position(l);
+                paint.position(l, part);
                 r.positions = l.positions;
                 return (1-f)*l.at(v) + f*r.at(v);
             }
@@ -1105,16 +1354,16 @@ size_t colorSplit(Ribbon const &paint, MeshSpan const &span, double limit)
     return split;
 }
 
-std::vector<size_t> meshSections(Ribbon const &paint, Output quality = Output::Maximum)
+std::vector<size_t> meshSections(Ribbon const &paint, Ribbon::Part const &part, Output quality = Output::Maximum)
 {
-    auto const &s = paint.strip;
+    auto const &s = part.strip;
     bool simplify = quality != Output::Maximum;
     auto const &stops = simplify && paint.smooth ? paint.authored : paint.stations;
     double limit = (quality == Output::Compact ? 12. : 5.) / 255;
     std::vector<size_t> result{0};
     // Never span a ramp stop or the junction between a cap and the path.
     auto subdivide = [&](auto &&self, size_t a, size_t b) -> void {
-        MeshSpan span{paint, a, b};
+        MeshSpan span{paint, part, a, b};
         auto split = simplify ? colorSplit(paint, span, limit) : 0;
         if (!split && span.fits(quality)) {
             result.push_back(b);
@@ -1133,7 +1382,7 @@ std::vector<size_t> meshSections(Ribbon const &paint, Output quality = Output::M
         auto out = first;
         for (size_t i = first+1; i < result.size(); ++i) {
             if (out > first) {
-                MeshSpan joined{paint, result[out-1], result[i]};
+                MeshSpan joined{paint, part, result[out-1], result[i]};
                 if (joined.fits(quality) && !colorSplit(paint, joined, limit)) --out;
             }
             result[++out] = result[i];
@@ -1142,7 +1391,9 @@ std::vector<size_t> meshSections(Ribbon const &paint, Output quality = Output::M
     };
     for (size_t i = 1; i+1 < s.size(); ++i) {
         bool before = s[i-1].u == s[i].u, after = s[i].u == s[i+1].u;
-        if (before != after || (!before && stops.count(s[i].u))) {
+        // Keep each straight face and the limits of its shear separate.
+        bool bevel = s[i-1].bevel || s[i].bevel || s[i+1].bevel;
+        if (bevel || before != after || (!before && stops.count(s[i].u))) {
             finish(i);
         }
     }
@@ -1182,14 +1433,20 @@ cairo_pattern_t *Ribbon::create_pattern(cairo_t *cr, Geom::OptRect const &, doub
 CairoPatternUniqPtr Ribbon::makeMesh(double opacity, RibbonSampling *sampling) const
 {
     CairoPatternUniqPtr pattern(cairo_pattern_create_mesh());
-    auto mesh = pattern.get();
+    for (auto const &part : parts) appendMesh(pattern.get(), part, opacity, sampling);
+    return pattern;
+}
+
+void Ribbon::appendMesh(cairo_pattern_t *mesh, Part const &part, double opacity, RibbonSampling *sampling) const
+{
+    auto const &strip = part.strip;
     // Use the same fitted boundaries as mesh export for parallel shading.
     // A long smooth bend typically needs only a handful of cubic spans.
     // Keep the original linear tessellation for older documents.
-    auto indices = mode == PARALLEL ? meshSections(*this) : std::vector<size_t>{};
+    auto indices = mode == PARALLEL ? meshSections(*this, part) : std::vector<size_t>{};
     auto count = indices.empty() ? strip.size() : indices.size();
     for (size_t i = 1; i < count; ++i) {
-        MeshSpan span{*this, indices.empty() ? i-1 : indices[i-1], indices.empty() ? i : indices[i]};
+        MeshSpan span{*this, part, indices.empty() ? i-1 : indices[i-1], indices.empty() ? i : indices[i]};
         auto const &a = strip[span.a], &b = strip[span.b];
         for (size_t j = 1; j < rows.size(); ++j) {
             double v = rows[j-1], w = rows[j];
@@ -1224,7 +1481,6 @@ CairoPatternUniqPtr Ribbon::makeMesh(double opacity, RibbonSampling *sampling) c
             if (sampling && sampling->enabled) sampling->finishPatch();
         }
     }
-    return pattern;
 }
 
 std::string meshPoint(Point p)
@@ -1265,10 +1521,10 @@ std::vector<double> meshWidth(Ribbon const &paint, Output quality)
     return {-bleed, -1., -.2, 0., .2, 1., bleed};
 }
 
-void writeMesh(XML::Node *defs, std::string const &id, Ribbon const &paint, Output quality)
+void writeMesh(XML::Node *defs, std::string const &id, Ribbon const &paint, Ribbon::Part const &part, Output quality)
 {
-    auto const &strip = paint.strip;
-    auto const indices = meshSections(paint, quality);
+    auto const &strip = part.strip;
+    auto const indices = meshSections(paint, part, quality);
     auto const width = meshWidth(paint, quality);
     // Inkscape paints row by row. Advancing one section per row keeps the
     // later pass above the earlier one across the full width of a crossing.
@@ -1285,7 +1541,7 @@ void writeMesh(XML::Node *defs, std::string const &id, Ribbon const &paint, Outp
     mesh->setAttributeSvgDouble("x", start.x());
     mesh->setAttributeSvgDouble("y", start.y());
     for (size_t i = 0; i+1 < rows.size(); ++i) {
-        MeshSpan span{paint, indices[rows[i].index], indices[rows[i+1].index]};
+        MeshSpan span{paint, part, indices[rows[i].index], indices[rows[i+1].index]};
         auto row = child(mesh, "svg:meshrow");
         for (size_t j = 0; j+1 < cols.size(); ++j) {
             auto patch = child(row, "svg:meshpatch");
@@ -1317,28 +1573,49 @@ void writeMesh(XML::Node *defs, std::string const &id, Ribbon const &paint, Outp
     }
 }
 
-void writeMeshPath(XML::Node *group, XML::Node *defs, std::string const &prefix,
-                   SPPath *path, Ribbon const &paint, bool variable, Output quality)
+std::string partPrefix(std::string const &prefix, Ribbon::Part const &part)
 {
-    auto id = prefix + "-mesh";
-    writeMesh(defs, id, paint, quality);
-    auto shape = child(group, "svg:path");
-    shape->setAttribute("d", sp_svg_write_path(path->curve()->get_pathvector()));
-    // Keep an ordinary stroke on its original centerline. PowerStroke already
-    // supplied its final outline, so bake that outline with the mesh as fill.
-    auto css = sp_css_attr_from_style(path->style, SP_STYLE_FLAG_ALWAYS);
-    for (auto key : {"fill", "fill-opacity", "fill-rule", "stroke", "stroke-opacity", "stroke-width",
-                     "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray",
-                     "stroke-dashoffset", "paint-order"}) {
-        if (auto val = sp_repr_css_property(css, key, nullptr)) shape->setAttribute(key, val);
-    }
-    sp_repr_css_attr_unref(css);
-    shape->setAttribute(variable ? "fill" : "stroke", "url(#" + id + ")");
+    return part.first ? prefix + "-part" + std::to_string(part.first) : prefix;
 }
 
-void writePortable(XML::Node *group, XML::Node *defs, std::string const &prefix, SPPath *path,
+void writeMeshPath(XML::Node *group, XML::Node *defs, std::string const &prefix,
+                   SPShape *path, Ribbon const &paint, bool variable, Output quality)
+{
+    auto const &curves = path->curve()->get_pathvector();
+    auto css = sp_css_attr_from_style(path->style, SP_STYLE_FLAG_ALWAYS);
+    for (auto const &part : paint.parts) {
+        auto id = partPrefix(prefix, part) + "-mesh";
+        writeMesh(defs, id, paint, part, quality);
+        auto shape = child(group, "svg:path");
+        auto first = curves.begin() + part.first;
+        shape->setAttribute("d", sp_svg_write_path(Geom::PathVector(first, first + part.count)));
+        for (auto key : {"fill", "fill-opacity", "fill-rule", "stroke", "stroke-opacity", "stroke-width",
+                         "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray",
+                         "stroke-dashoffset", "paint-order"}) {
+            if (auto val = sp_repr_css_property(css, key, nullptr)) shape->setAttribute(key, val);
+        }
+        if (!variable && paint.parts.size() > 1) shape->setAttribute("fill", "none");
+        shape->setAttribute(variable ? "fill" : "stroke", "url(#" + id + ")");
+    }
+    sp_repr_css_attr_unref(css);
+}
+
+void writeInterior(XML::Node *group, SPShape *path)
+{
+    // Fills obey the winding of the entire shape. Splitting them would
+    // fill the counters in glyphs such as B, O and 8.
+    auto interior = child(group, "svg:path");
+    auto css = sp_css_attr_from_style(path->style, SP_STYLE_FLAG_ALWAYS);
+    interior->setAttribute("d", sp_svg_write_path(path->curve()->get_pathvector()));
+    for (auto key : {"fill", "fill-opacity", "fill-rule"}) {
+        if (auto val = sp_repr_css_property(css, key, nullptr)) interior->setAttribute(key, val);
+    }
+    sp_repr_css_attr_unref(css);
+}
+
+void writePortable(XML::Node *group, XML::Node *defs, std::string const &prefix,
                    Ribbon const &paint, bool variable, NRStyleData const &drawing,
-                   Geom::PathVector const &fill, Geom::PathVector const &outline)
+                   Geom::PathVector const &outline)
 {
     auto clip = child(defs, "svg:clipPath");
     clip->setAttribute("id", prefix + "-clip");
@@ -1347,24 +1624,17 @@ void writePortable(XML::Node *group, XML::Node *defs, std::string const &prefix,
     if (variable && drawing.fill_rule == CAIRO_FILL_RULE_EVEN_ODD) {
         boundary->setAttribute("clip-rule", "evenodd");
     }
-    if (!variable && !path->style->fill.isNone()) {
-        auto interior = child(group, "svg:path");
-        auto css = sp_css_attr_from_style(path->style, SP_STYLE_FLAG_ALWAYS);
-        interior->setAttribute("d", sp_svg_write_path(fill));
-        for (auto key : {"fill", "fill-opacity", "fill-rule"}) {
-            if (auto val = sp_repr_css_property(css, key, nullptr)) interior->setAttribute(key, val);
-        }
-        sp_repr_css_attr_unref(css);
-    }
     auto layer = child(group, "svg:g");
     layer->setAttribute("clip-path", "url(#" + prefix + "-clip)");
     layer->setAttributeSvgDouble("opacity", variable ? drawing.fill.opacity : drawing.stroke.opacity);
-    writeSlices(layer, defs, prefix, paint);
+    for (auto const &part : paint.parts) {
+        writeSlices(layer, defs, partPrefix(prefix, part), paint, part);
+    }
 }
 
 } // namespace
 
-double LPEPowerGradient::displayOffset(SPPath *path, unsigned lane, unsigned index, double authored) const
+double LPEPowerGradient::displayOffset(SPShape *path, unsigned lane, unsigned index, double authored) const
 {
     auto pending = preview.lock();
     return pending && pending->owner == path && pending->lane == lane && pending->stop == index
@@ -1390,7 +1660,7 @@ unsigned LPEPowerGradient::sourceLane(unsigned side) const
     return side;
 }
 
-LPEPowerGradient::Guides LPEPowerGradient::canvasGuides(SPPath *path, bool fill)
+LPEPowerGradient::Guides LPEPowerGradient::canvasGuides(SPShape *path, bool fill)
 {
     Guides guides;
     if (!isVisible() || !path->curve()) return guides;
@@ -1398,9 +1668,10 @@ LPEPowerGradient::Guides LPEPowerGradient::canvasGuides(SPPath *path, bool fill)
     // crossing order as the live renderer. Skip its synthetic cap overscan.
     NRStyleData drawing(path->style);
     auto paint = dynamic_cast<Ribbon const *>((fill ? drawing.fill : drawing.stroke).server.get());
-    if (!paint || paint->strip.size() < 2) return guides;
-    auto first = paint->strip.begin();
-    auto last = paint->strip.end() - 1;
+    if (!paint) return guides;
+    auto const &strip = paint->parts.front().strip;
+    auto first = strip.begin();
+    auto last = strip.end() - 1;
     while (first < last && (first+1)->u == 0) ++first;
     while (last > first && (last-1)->u == 1) --last;
     if (first == last) return guides;
@@ -1447,7 +1718,7 @@ LPEPowerGradient::Guides LPEPowerGradient::canvasGuides(SPPath *path, bool fill)
     return guides;
 }
 
-static bool buildGroup(XML::Node *group, SPPath *path, std::string const &prefix, Output output)
+static bool buildGroup(XML::Node *group, SPShape *path, std::string const &prefix, Output output)
 {
     if (!path->curve()) return false;
     NRStyleData drawing(path->style);
@@ -1471,23 +1742,30 @@ static bool buildGroup(XML::Node *group, SPPath *path, std::string const &prefix
     group->setAttributeSvgDouble("opacity", SP_SCALE24_TO_FLOAT(path->style->opacity.value));
     group->setAttribute("stroke", "none");
     auto defs = child(group, "svg:defs");
+    bool interior = !variable && !path->style->fill.isNone() &&
+                    (output == Output::Portable || paint->parts.size() > 1);
+    auto const &order = drawing.paint_order_layer;
+    bool stroke_first = std::find(order.begin(), order.end(), NRStyleData::PAINT_ORDER_STROKE) <
+                        std::find(order.begin(), order.end(), NRStyleData::PAINT_ORDER_FILL);
+    if (interior && !stroke_first) writeInterior(group, path);
     if (output != Output::Portable) {
         writeMeshPath(group, defs, prefix, path, *paint, variable, output);
     } else {
-        writePortable(group, defs, prefix, path, *paint, variable, drawing, fill, outline);
+        writePortable(group, defs, prefix, *paint, variable, drawing, outline);
     }
+    if (interior && stroke_first) writeInterior(group, path);
 
     return true;
 }
 
-bool renderPowerGradient(XML::Node *group, SPPath *path, std::string const &prefix, bool mesh)
+bool renderPowerGradient(XML::Node *group, SPShape *path, std::string const &prefix, bool mesh)
 {
     return buildGroup(group, path, prefix, mesh ? Output::Balanced : Output::Portable);
 }
 
 SPLPEItem *LPEPowerGradient::flatten(SPLPEItem *item, Output output)
 {
-    auto path = dynamic_cast<SPPath *>(item);
+    auto path = dynamic_cast<SPShape *>(item);
     if (!path || !path->curve()) return item;
     auto doc = path->document;
     auto repr = path->getRepr();
@@ -1508,8 +1786,8 @@ SPLPEItem *LPEPowerGradient::flatten(SPLPEItem *item, Output output)
         parent->removeChild(group);
         return item;
     }
-    path->removeAllPathEffects(true);
-    path->deleteObject(false);
+    // Removing the stack can replace a parametric shape with an SPPath.
+    if (auto replaced = path->removeAllPathEffects(true)) replaced->deleteObject(false);
     group->setAttribute("id", id);
     return result;
 }
@@ -1522,7 +1800,7 @@ static Ribbon *ribbon(NRStyleData &drawing)
     return dynamic_cast<Ribbon *>(drawing.stroke.server.get());
 }
 
-bool LPEPowerGradient::drawUnfolded(SPPath *path, cairo_t *cr, double width, double height)
+bool LPEPowerGradient::drawUnfolded(SPShape *path, cairo_t *cr, double width, double height)
 {
     // This style owns a fresh paint snapshot. Reuse all evaluated rows,
     // stops, section positions and the live mesh fitter. Only replace the
@@ -1530,7 +1808,10 @@ bool LPEPowerGradient::drawUnfolded(SPPath *path, cairo_t *cr, double width, dou
     NRStyleData drawing(path->style);
     auto paint = ribbon(drawing);
     if (!paint || paint->mode != PARALLEL) return false;
-    auto &strip = paint->strip;
+    // One set of handles edits every part. The unfolded view and canvas
+    // rulers both use the first drawable spine as their reference.
+    paint->parts.resize(1);
+    auto &strip = paint->parts.front().strip;
     strip.erase(std::unique(strip.begin(), strip.end(), [](auto &a, auto &b){ return a.u == b.u; }), strip.end());
     if (strip.size() < 2) return false;
     for (auto &s : strip) {
@@ -1567,7 +1848,7 @@ class StripHandle final : public LPEKnotHolderEntity {
             drawing = std::make_unique<NRStyleData>(item->style);
             auto paint = ribbon(*drawing);
             if (!paint) return Point(Geom::infinity(), Geom::infinity());
-            samples = &paint->strip;
+            samples = &paint->parts.front().strip;
         }
         auto &k = profile[key];
         double u = pg->reverse ? 1-k[0] : k[0];
@@ -1579,10 +1860,26 @@ class StripHandle final : public LPEKnotHolderEntity {
         double f = a.u == b.u ? 1 : (u-a.u)/(b.u-a.u);
         auto p = (1-f)*a.center + f*b.center;
         auto n = (1-f)*a.normal + f*b.normal;
+        auto tip = (1-f)*a.tip + f*b.tip;
         auto l = std::lerp(a.neg, b.neg, f), r = std::lerp(a.pos, b.pos, f);
         if (std::min(l, r) < 1e-6) return Point(Geom::infinity(), Geom::infinity());
         if (move) {
-            auto distance = Geom::dot(*move-p, n);
+            auto axis = n;
+            // At a trimmed join the ruler bends at the spine. Project
+            // onto the closest half, including when dragging across it.
+            if (tip != Point(0, 0)) {
+                auto error = [&](Point v) {
+                    auto t = Geom::dot(*move-p, v) / std::max(1e-12, Geom::dot(v, v));
+                    return Geom::L2(*move-p-std::max(0., t)*v);
+                };
+                axis += error(tip-n) < error(tip+n) ? -tip : tip;
+            }
+            auto distance = Geom::dot(*move-p, axis);
+            if (a.bevel || b.bevel) {
+                auto scale = Geom::dot(axis, axis);
+                if (scale < 1e-12) return Point(Geom::infinity(), Geom::infinity());
+                distance /= scale;
+            }
             auto x = .5 + .5*distance/(distance < 0 ? l : r);
             auto [low, high] = StripCurve::range(profile, key, lane, false, pg->inner_left.get(), pg->inner_right.get());
             k[lane] = std::clamp(x, low, high);
@@ -1591,7 +1888,8 @@ class StripHandle final : public LPEKnotHolderEntity {
             pg->setProfile(profile);
             pg->update_helperpath();
         }
-        return p + (2*k[lane]-1)*(k[lane] < .5 ? l : r)*n;
+        double v = 2*k[lane]-1;
+        return p + (v*n + std::abs(v)*tip)*(v < 0 ? l : r);
     }
 
 public:
@@ -1605,9 +1903,9 @@ void LPEPowerGradient::addKnotHolderEntities(KnotHolder *holder, SPItem *item)
 {
     if (mapping != PARALLEL || !use_center) return;
     auto keys = profile();
-    auto path = dynamic_cast<SPPath *>(item);
-    if (path && path->curveBeforeLPE() && !path->curveBeforeLPE()->get_pathvector().empty() &&
-        path->curveBeforeLPE()->get_pathvector().front().closed() &&
+    auto path = dynamic_cast<SPShape *>(item);
+    auto curve = path ? path->curveForEdit() : nullptr;
+    if (curve && !curve->get_pathvector().empty() && curve->get_pathvector().front().closed() &&
         keys.front()[0] == 0 && keys.back()[0] == 1) keys.pop_back();
     for (size_t i = 0; i < keys.size(); ++i) {
         for (unsigned lane : {1u, 2u, 3u}) {
@@ -1631,18 +1929,22 @@ void LPEPowerGradient::addCanvasIndicators(SPLPEItem const *item, std::vector<Ge
         line.appendNew<Geom::LineSegment>(q);
         marks.push_back(line);
     };
-    auto path = dynamic_cast<SPPath const *>(item);
+    auto path = dynamic_cast<SPShape const *>(item);
     Outline outlines;
     if (path && path->curve() && path->hasPathEffectOfType(POWERSTROKE)) {
         for (auto const &part : path->curve()->get_pathvector()) {
-            auto line = polyline(Geom::PathVector(part));
+            auto line = polyline(part);
             if (line.size() < 2) continue;
             if (line.front() != line.back()) line.push_back(line.front());
             outlines.push_back(std::move(line));
         }
     }
-    if (paint) {
-        auto const &s = paint->strip;
+    auto boundariesFor = [&](size_t first, size_t count) {
+        return first + count <= outlines.size() ? std::span(outlines).subspan(first, count) : std::span<Line>{};
+    };
+    if (paint) for (auto const &part : paint->parts) {
+        auto const &s = part.strip;
+        auto boundaries = boundariesFor(part.first, part.count);
         for (size_t i = 1; i < s.size(); ++i) {
             auto &a = s[i-1], &b = s[i];
             auto d = b.center-a.center;
@@ -1650,8 +1952,8 @@ void LPEPowerGradient::addCanvasIndicators(SPLPEItem const *item, std::vector<Ge
             // Edge running backwards, radius exceeding bend radius or a
             // sudden switch between competing boundary intersections.
             bool ambiguous = false;
-            if (!outlines.empty() && b.u > 0 && b.u < 1) {
-                widths(outlines, b.center, b.normal, (a.neg+a.pos)/2, &ambiguous);
+            if (!boundaries.empty() && b.u > 0 && b.u < 1) {
+                widths(boundaries, b.center, b.normal, (a.neg+a.pos)/2, &ambiguous);
             }
             if (ambiguous || Geom::dot(d,b.at(-1)-a.at(-1)) < 0 || Geom::dot(d,b.at(1)-a.at(1)) < 0 ||
                 Geom::L2(a.normal-b.normal)*std::max(b.neg,b.pos) > Geom::L2(d) ||
@@ -1661,18 +1963,25 @@ void LPEPowerGradient::addCanvasIndicators(SPLPEItem const *item, std::vector<Ge
     }
     // Mark missing matches even when the failed render supplied no strip.
     if (!paint && path && path->curveBeforeLPE() && !outlines.empty()) {
-        auto spine = polyline(path->curveBeforeLPE()->get_pathvector());
-        for (size_t i = 1; i < spine.size(); ++i) {
-            auto p = spine[i-1], q = spine[i];
-            auto n = Geom::unit_vector(q-p);
-            auto hit = widths(outlines, (p+q)/2, Point(-n.y(),n.x()), -1);
-            if (hit.first < 0 || !std::isfinite(hit.first + hit.second)) mark(p, q);
+        size_t next = 0;
+        for (auto const &part : path->curveBeforeLPE()->get_pathvector()) {
+            if (part.empty()) continue;
+            auto spine = polyline(part);
+            size_t count = part.closed() ? 2 : 1;
+            auto boundaries = boundariesFor(next, count);
+            next += count;
+            for (size_t i = 1; i < spine.size(); ++i) {
+                auto p = spine[i-1], q = spine[i];
+                auto n = Geom::unit_vector(q-p);
+                auto hit = widths(boundaries, (p+q)/2, Point(-n.y(),n.x()), -1);
+                if (hit.first < 0 || !std::isfinite(hit.first + hit.second)) mark(p, q);
+            }
         }
     }
     // Check individual outline contours for self-intersections.
     if (path && path->curve()) {
         for (auto const &part : path->curve()->get_pathvector()) {
-            auto line = polyline(Geom::PathVector(part));
+            auto line = polyline(part);
             for (size_t i = 1; i < line.size(); ++i) {
                 for (size_t j = i+2; j < line.size(); ++j) {
                     auto a = line[i-1], b = line[i], c = line[j-1], d = line[j];
@@ -1695,7 +2004,7 @@ void LPEPowerGradient::addCanvasIndicators(SPLPEItem const *item, std::vector<Ge
     if (!marks.empty()) out.push_back(std::move(marks));
 }
 
-std::string LPEPowerGradient::diagnostic(SPPath *path)
+std::string LPEPowerGradient::diagnostic(SPShape *path)
 {
     if (!isVisible()) return {};
     NRStyleData drawing(path->style);

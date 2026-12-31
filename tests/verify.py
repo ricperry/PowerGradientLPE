@@ -428,6 +428,7 @@ if __name__ == "__main__":
     print(run("python3", ROOT/"tests/petal.py", "--inkscape", NATIVE))
     print(run("python3", ROOT/"tests/glint.py", "--inkscape", NATIVE))
     print(run("python3", ROOT/"tests/materials.py"))
+    print(run("python3", ROOT/"tests/compound.py"))
     print(run("python3", ROOT/"tests/strips.py"))
     print(run("python3", ROOT/"tests/positions.py"))
     print(run("python3", ROOT/"tests/sampling.py"))

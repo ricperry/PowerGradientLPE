@@ -1,0 +1,88 @@
+--- a/src/live_effects/effect.cpp
++++ b/src/live_effects/effect.cpp
+@@ -699,7 +699,7 @@
+         "powergradient",
+         N_("Follow a stroke with its linear gradient. Place after Power stroke for variable widths."),
+         LPECategory::EditTools,
+-        true, false, false, false, false, false
++        true, true, false, false, false, false
+     },
+     // VISIBLE experimental LPEs
+     {
+--- a/src/gradient-drag.cpp
++++ b/src/gradient-drag.cpp
+@@ -28,7 +28,7 @@
+ #include "gradient-drag.h"
+ #include "live_effects/lpe-powergradient.h"
+ #include "display/control/canvas-item-bpath.h"
+-#include "object/sp-path.h"
++#include "object/sp-shape.h"
+ #include "xml/repr.h"
+ #include "selection.h"
+ #include "snap.h"
+@@ -95,7 +95,7 @@
+ // Only active while the Gradient or Node tool owns these draggers. Never
+ // change the SVG fallback gradient's axes to track the on-screen guide.
+ struct PowerGuide {
+-    SPPath *path;
++    SPShape *path;
+     Inkscape::PaintTarget target;
+     unsigned side, lane;
+     bool active;
+@@ -256,7 +256,7 @@
+ 
+ bool GrDrag::addPowerGuide(SPItem *item, Inkscape::PaintTarget target)
+ {
+-    auto path = dynamic_cast<SPPath *>(item);
++    auto path = dynamic_cast<SPShape *>(item);
+     if (!path) return false;
+     auto pg = dynamic_cast<PowerGradient *>(path->getFirstPathEffectOfType(Inkscape::LivePathEffect::POWERGRADIENT));
+     if (!pg || !pg->isVisible()) return false;
+--- a/src/path-chemistry.cpp
++++ b/src/path-chemistry.cpp
+@@ -30,6 +30,7 @@
+ #include "text-editing.h"
+ 
+ #include "display/curve.h"
++#include "live_effects/effect-enum.h"
+ 
+ #include "object/box3d.h"
+ #include "object/object-set.h"
+@@ -422,7 +423,12 @@
+         char const *id = item->getRepr()->attribute("id");
+         
+         auto lpeitem = cast<SPLPEItem>(item);
+-        if (lpeitem && lpeitem->hasPathEffect()) {
++        // Object to Path changes a native shape's editable input into
++        // nodes. Keep Power Gradient and the effects that feed its paint.
++        auto shape = cast<SPShape>(item);
++        bool const keep_gradient = strokes && shape && !is<SPPath>(item) && !shape->hasBrokenPathEffect() &&
++            shape->hasPathEffectOfType(Inkscape::LivePathEffect::POWERGRADIENT);
++        if (!keep_gradient && lpeitem && lpeitem->hasPathEffect()) {
+             lpeitem->removeAllPathEffects(true);
+             SPObject *elemref = document->getObjectById(id);
+             if (elemref != item) {
+@@ -485,13 +491,18 @@
+         // remember class
+         char const *class_attr = item->getRepr()->attribute("class");
+ 
+-        // It's going to resurrect, so we delete without notifying listeners.
+-        item->deleteObject(false);
+-
+-        // restore id
+         repr->setAttribute("id", id);
+-        // restore class
+         repr->setAttribute("class", class_attr);
++        if (keep_gradient) {
++            // curveForEdit() supplied the input. Cache the evaluated curve
++            // separately and transfer the stack without firing removal hooks.
++            repr->setAttribute("inkscape:original-d", repr->attribute("d"));
++            if (shape->curve()) repr->setAttribute("d", sp_svg_write_path(shape->curve()->get_pathvector()));
++            repr->setAttribute("inkscape:path-effect", item->getAttribute("inkscape:path-effect"));
++            sp_repr_unparent(item->getRepr());
++        } else {
++            item->deleteObject(false);
++        }
+         // add the new repr to the parent
+         parent->addChildAtPos(repr, pos);
+ 

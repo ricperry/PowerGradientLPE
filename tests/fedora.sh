@@ -8,7 +8,7 @@ echo "Testing in $testdir"
 export HOME="$testdir/home"
 export XDG_DATA_HOME="$HOME/.local/share" XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
 export XDG_RUNTIME_DIR="$testdir/runtime" GIO_USE_VFS=local
-unset INKSCAPE_PROFILE_DIR DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
+unset INKSCAPE_PROFILE_DIR DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET DBUS_SESSION_BUS_ADDRESS
 mkdir -m700 -p "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME/inkscape"
 sha256sum -c "build/$name.tar.xz.sha256"
 tar -xf "build/$name.tar.xz" -C "$testdir"
@@ -47,6 +47,28 @@ exec "$HOME/.local/lib/inkscape-power-gradient/power-gradient" run "$@"
 SH
 chmod +x "$testdir/inkscape"
 python3 tests/glint.py --inkscape "$testdir/inkscape"
+cmp examples/Orbit.svg "$testdir/$name/Orbit.svg"
+"$app" run "$testdir/$name/Orbit.svg" \
+    --actions='select-by-id:word,circle,star,rectangle,spiral;object-to-path;power-gradient-studio:find' \
+    -o "$testdir/orbit.svg" >"$testdir/orbit.log"
+grep 'No Power Gradient fallbacks' "$testdir/orbit.log"
+python3 - "$testdir/orbit.svg" <<'PY'
+import sys
+from xml.etree import ElementTree as ET
+
+doc = ET.parse(sys.argv[1])
+ink = "{http://www.inkscape.org/namespaces/inkscape}"
+objects = {node.get("id"): node for node in doc.iter() if node.get("id")}
+assert doc.find(".//*[@effect='clone_original']") is None
+for name in ("word", "circle", "star", "rectangle", "spiral", "waves"):
+    path = objects[name]
+    assert path.tag == "{http://www.w3.org/2000/svg}path" and path.get(ink + "original-d"), name
+    assert path.get("{http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd}type") is None, name
+    effect = objects[path.get(ink + "path-effect").removeprefix("#")]
+    assert effect.get("effect") == "powergradient", name
+    if name != "waves":
+        assert effect.get("powergradient-preset").removeprefix("#") in objects, name
+PY
 cmp examples/Materials.svg "$testdir/$name/Materials.svg"
 "$app" run "$testdir/$name/Materials.svg" \
     --actions='select-by-id:f01-taper,f01-bar;power-gradient-studio:material-linked m03;power-gradient-studio:find' \

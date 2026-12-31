@@ -2,6 +2,19 @@
 
 Run `python3 tests/verify.py` after `scripts/build.sh`. For the Fedora 45 private library, run `scripts/fedora/package.sh` and `tests/fedora.sh`. The latter installs and removes the package inside a temporary home. Keep a separate copy for any test involving flattening or overwriting an SVG.
 
+## Text length checks
+
+Use a new SVG text object for each case in the [character table](../README.md#text-length-and-character-limits). Set DejaVu Sans Bold at 100 px with a solid 5 px stroke. Repeat the letter on a single line without spaces. Test uppercase I and lowercase i separately. Keep the same document scale and leave the material defaults unchanged. Apply **F01 Silk** independently, then run **Find & select fallbacks**. Save the Inkscape SVG, reopen it and run the scan again. The lower count should pass on the tested Fedora build. The next character should produce the 256,000-sample warning on the generated outline.
+
+For a command-line check, give the unpainted text the ID `t` and save it as `input.svg`. Use a separate process to check the saved drawing.
+
+```sh
+build/native/bin/inkscape input.svg --actions='select-by-id:t;power-gradient-studio:material-independent f01;power-gradient-studio:find' -o live.svg
+build/native/bin/inkscape live.svg --actions='power-gradient-studio:find' -o proof.png
+```
+
+Glyph contours depend on the installed font. Check the diagnostic for the actual lettering before relying on a count. Verify that removing a letter or switching to shorter objects clears the fallback and leaves the original wording editable.
+
 ## Development build · strip positions, presets and diagnostics
 
 Open **Path → Path Effects** for presets, materials and checks. Open the unfolded editor from a Parallel effect in Path Effects. Use the Gradient tool for on-canvas edits. Test changes with the development executable and a disposable profile. Never open the reference originals for writing.
@@ -80,7 +93,7 @@ Only after that recovery fails, a declared zero-width end can qualify within 0.0
 ### Station and treatment checks
 
 - Open [Ribbons.svg](../examples/Ribbons.svg). Drag an interior diamond with the Node tool, then type an **Across** value. Verify that the diamond follows the number. Add and remove a station and inner strip. Undo and redo. Save and reopen. Inspect the spine, width controls and stop counts. Try the center reset on a tapered tip.
-- Save the gold treatment and apply it linked to several paths, then independently to another path. Hover over the linked count. Use **Select linked paths** and compare the count with the selection. Drag a stop and move a station. Confirm that every linked path changes and independent paths stay fixed. Detach one, undo and redo, then repeat the edits. Duplicate a linked path and an independent path. Save, reopen and clean up definitions.
+- Save the gold treatment and apply it linked to several paths, then independently to another path. Hover over the linked count. Use **Select linked objects** and compare the count with the selection. Drag a stop and move a station. Confirm that every linked path changes and independent paths stay fixed. Detach one, undo and redo, then repeat the edits. Duplicate a linked path and an independent path. Save, reopen and clean up definitions.
 - Open another copy with the same IDs. Copy a linked object into it and save. Check that the pasted preset and all five ramp IDs are distinct from their namesakes and that the new instance resolves to the pasted resources. The preset list shows IDs. Reopen its expander after paste.
 - Open `build/strips/broken.svg`. Find fallbacks and expect only `steel`. Create a linear gradient and confirm the warning clears. Check `hidden.svg` and `fixed.svg` for silence. The headless action reports the selected count. Regular export emits one stderr message per object and reason until recovery. On `crossing.svg`, toggle the advisory overlay in the Node tool. Inspect the crossing and tight bends. Repeat the export with indicators enabled and check that no marks are embedded.
 - The same native command implementation supports `power-gradient-studio:save NAME`, `linked NAME`, `independent NAME`, `detach`, `members`, `positions U L C R ...` and `find`. Use `select-by-id` first except for `find`. Use the preset's `#id` if names collide. For example, run the following from the project root.

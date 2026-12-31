@@ -24,7 +24,7 @@ For a first install or after removal, run the new installer from the extracted f
 ./power-gradient install
 ```
 
-Open Inkscape from GNOME or open an SVG associated with Inkscape. Select a path, open **Path → Path Effects** and search for **Power Gradient**. For a variable width path, add Power Gradient immediately after Power stroke. A solid color starts with two matching stops. The editor uses the existing stroke gradient or the PowerStroke fill gradient when available.
+Open Inkscape from GNOME or open an SVG associated with Inkscape. Select a path or shape, open **Path → Path Effects** and search for **Power Gradient**. For a variable width path, add Power Gradient immediately after Power stroke. A solid color starts with two matching stops. The editor uses the existing stroke gradient or the PowerStroke fill gradient when available.
 
 Choose **Parallel gradients** for separate left and right shading. Turn on **Centerline** for a third strip and an option to use either edge on both sides. **Smooth shading** rounds highlights. Double-click a strip to add a stop, drag a handle to move it, and click the color swatch or eyedropper to recolor it. The previous and next arrows can select coincident stops. Click the horizontal mirror above a strip to reverse that gradient. **Copy** and **Paste** transfer the whole active gradient between strips.
 
@@ -37,6 +37,16 @@ The installer creates ~/.local/lib/inkscape-power-gradient and a per-user org.in
 ```
 
 Direct calls to /usr/bin/inkscape still use Fedora’s library. Quit all windows before switching between versions, since an existing instance may handle the next file.
+
+## Try editable text and shapes
+
+Open a copy of **Orbit.svg** with DejaVu Sans Bold installed. Use the Text tool on the word, the Star tool on the star or the Rectangle tool on the rounded corners. The three waves form one compound path. Its gradient restarts on each subpath. The middle wave runs in reverse. Guides use the first drawable subpath.
+
+Apply Power Gradient directly to supported native shapes. For editable lettering, select one text object and use **Power Gradient presets & checks** in **Path → Path Effects**. Applying a preset replaces existing text and span strokes with a linked outline. Edit the words on the original and change the material on **Power Gradient text stroke**. Applying to the text again stacks outlines.
+
+**Object to Path** keeps the effect on a converted shape. On text, select the original to transfer the effect and remove its generated outline. Differently styled spans can become separate paths. Only the lowest eligible outline transfers. Keep the text and stroke together. Convert a copy of legacy flowed text first.
+
+**Character limits depend on the outlines and material.** With DejaVu Sans Bold at 100 px, a 5 px stroke and F01 Silk, one text object held 40 capital `I`s, 20 lowercase `i`s, 11 `O`s or 9 `B`s. One more in each test exceeded the live effect’s 256,000-sample limit. Each contour contributes, and curves require more samples. All letters remain visible, but the whole stroke uses its ordinary SVG gradient. Use **Find & select fallbacks**, split long text into separate objects, or reduce strips, stops or smoothing. [See the full text guide](https://github.com/ricperry/PowerGradientLPE/blob/v0.4.0/README.md#editable-text).
 
 ## Explore the materials
 
@@ -72,7 +82,7 @@ Run the following check after Fedora updates.
 ~/.local/lib/inkscape-power-gradient/power-gradient status
 ```
 
-If the package version, file checksums or library dependencies no longer match, the launcher falls back to stock Inkscape. **Avoid saving live masters in stock Inkscape.** Keep an editable original. On a copy, open the dropdown on the Power Gradient row. Choose **Flatten to Mesh** and select **Balanced** (default), **Compact** or **Maximum fidelity** for a single path in a group with an editable Inkscape mesh, or **Flatten to Portable SVG** for standard grouped paths that work in viewers without mesh support. To edit the mesh, enter the group, select its path and use the Mesh tool.
+If the package version, file checksums or library dependencies no longer match, the launcher falls back to stock Inkscape. **Avoid saving live masters in stock Inkscape.** Keep an editable original. On a copy, open the dropdown on the Power Gradient row. Choose **Flatten to Mesh** and select **Balanced** (default), **Compact** or **Maximum fidelity** for an editable Inkscape mesh per subpath, or **Flatten to Portable SVG** for standard grouped paths that work in viewers without mesh support. To edit the mesh, enter the group, select its path and use the Mesh tool.
 
 To restore the system launcher, quit Inkscape and run the following command. This leaves settings, history and artwork in place.
 
@@ -82,4 +92,4 @@ To restore the system launcher, quit Inkscape and run the following command. Thi
 
 ## Build locally
 
-In the PowerGradientLPE checkout, run scripts/fedora/package.sh with Fedora’s Inkscape build dependencies, rpmkeys, rpm2cpio, cpio, Git, Python 3, curl, CMake, GCC, Ninja, glib-compile-resources, binutils, tar and xz available. The script verifies the Fedora source RPM, applies Fedora’s Poppler patch and the project patches, and writes the private archive under build/. The optional JOBS variable sets parallelism. The archive is intended for personal use on this package build.
+In the PowerGradientLPE checkout, run scripts/fedora/package.sh with Fedora’s Inkscape build dependencies, rpmkeys, rpm2cpio, cpio, Git, Python 3, curl, CMake, GCC, Ninja, glib-compile-resources, binutils, tar and xz available. The script verifies the Fedora source RPM, applies Fedora’s Poppler patch and the project patches, and writes the private archive under build/. The optional JOBS variable sets parallelism.

@@ -119,9 +119,9 @@ def test(tmp):
     defs = doc.find(SVG+"defs")
     for key in ("powerPreset1", "powerRamp1", "powerPaint1", "f01-primary-copy"):
         ET.SubElement(defs, SVG+"linearGradient", id=key)
-    ET.SubElement(doc.getroot(), SVG+"path", id="plain", d="M40 30H300", transform="translate(30,2)",
+    ET.SubElement(doc.getroot(), SVG+"path", id="plain", d="M40 30H300 M350 30H420", transform="translate(30,2)",
                   style="fill:#00ff00;stroke:#bb3300;stroke-width:22;opacity:0.7")
-    ET.SubElement(doc.getroot(), SVG+"path", id="invalid", d="M10 4H90 M110 4H310")
+    ET.SubElement(doc.getroot(), SVG+"path", id="invalid", d="M10 4H90", style="stroke-width:0")
     doc.write(tmp/"collision.svg")
     linked, msg = run(tmp/"collision.svg", "linked.svg",
                       "select-by-id:plain,f02-taper,invalid,group-7;power-gradient-studio:material-linked f01;"
@@ -135,7 +135,7 @@ def test(tmp):
     a, b, c = [verify(result, result[k], ITEMS[0], True) for k in ("plain", "f02-taper", "f02-bar")]
     assert a == b and a.isdisjoint(c)
     copied, msg = run(linked, "duplicate.svg", "select-by-id:plain;duplicate;power-gradient-studio:members")
-    assert "3 linked paths selected" in msg, msg
+    assert "3 linked objects selected" in msg, msg
     detached, _ = run(copied, "detach.svg", "select-by-id:f02-taper;power-gradient-studio:detach")
     result = ids(ET.parse(detached))
     assert not effects(result, result["f02-taper"])[-1].get(LINK)

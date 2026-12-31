@@ -35,7 +35,16 @@ fi
 if ! applied inkscape-1.4.4-export.patch; then
     git apply --directory="$src" inkscape-1.4.4-export.patch
 fi
-for file in src/lpe-powergradient.{cpp,h} src/powergradient-export.{cpp,h} src/powergradient-editor.cpp src/powergradient-profile.h src/powergradient-sampling.h; do
+if ! applied inkscape-1.4.4-text.patch; then
+    git apply --directory="$src" inkscape-1.4.4-text.patch
+fi
+if ! applied inkscape-1.4.4-convert.patch; then
+    git apply --directory="$src" inkscape-1.4.4-convert.patch
+fi
+if ! applied inkscape-1.4.4-shapes.patch; then
+    git apply --directory="$src" inkscape-1.4.4-shapes.patch
+fi
+for file in src/powergradient-text.h src/lpe-powergradient.{cpp,h} src/powergradient-export.{cpp,h} src/powergradient-editor.cpp src/powergradient-profile.h src/powergradient-sampling.h; do
     dest="$src/src/live_effects/${file##*/}"
     cmp -s "$file" "$dest" || cp "$file" "$dest"
 done

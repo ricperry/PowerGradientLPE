@@ -20,7 +20,7 @@
 #include "live_effects/lpe-powergradient.h"
 #include "object/sp-image.h"
 #include "object/sp-mesh-gradient.h"
-#include "object/sp-path.h"
+#include "object/sp-shape.h"
 #include "style.h"
 #include "util/scope_exit.h"
 #include "xml/repr.h"
@@ -224,7 +224,7 @@ std::string save(SPDocument &copy, Extension::Output &extension, Format format, 
         auto lpe = dynamic_cast<SPLPEItem *>(item);
         auto pg = lpe ? dynamic_cast<Gradient *>(lpe->getFirstPathEffectOfType(LivePathEffect::POWERGRADIENT)) : nullptr;
         if (pg && pg->isVisible()) {
-            auto path = dynamic_cast<SPPath *>(item);
+            auto path = dynamic_cast<SPShape *>(item);
             if (!path) error = std::string("Unsupported Power Gradient on ") + id;
             else if (auto reason = pg->diagnostic(path); !reason.empty()) error = reason;
             targets.emplace(id, item);
@@ -286,7 +286,7 @@ std::string save(SPDocument &copy, Extension::Output &extension, Format format, 
             return true;
         }
         auto item = it->second;
-        auto path = dynamic_cast<SPPath *>(item);
+        auto path = dynamic_cast<SPShape *>(item);
         auto pg = path ? path->getFirstPathEffectOfType(LivePathEffect::POWERGRADIENT) : nullptr;
         bool vector = format != Format::Bitmap && pg && pg->isVisible();
         auto replacement = xml->createElement(vector ? "svg:g" : "svg:image");

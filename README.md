@@ -1,12 +1,16 @@
 # Power Gradient for Inkscape
 
-> **[Download Power Gradient v0.3.1 for Fedora 45 x86_64](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.1/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz)**<br>
+> **[Download Power Gradient v0.4.0 for Fedora 45 x86_64](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz)**<br>
 > **No compilation or administrator access required.** Requires Fedora’s `inkscape` and `inkscape-libs` RPMs at `1.4.4-5.fc45`.<br>
-> [Installation instructions](#install-on-fedora-45) · [Release notes](https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.3.1) · [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.1/SHA256SUMS)
+> [Installation instructions](#install-on-fedora-45) · [Release notes](https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.4.0) · [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.0/SHA256SUMS)
 
-**Fixed in v0.3.1** · [Export every Power Gradient in a document](#share-as-standard-svg) for browsers, stock Inkscape or print. Ctrl+S keeps the live effects editable. Includes all [28 materials](#browse-materials) and the [unfolded editor](#smooth-positions-and-the-unfolded-editor).
+**New in v0.4.0** · Shade [editable text](#editable-text), [native shapes and compound paths](#editable-shapes-and-compound-paths). **Object to Path** keeps Power Gradient live when you convert text or a native shape. For longer lettering, check the [measured character limits](#text-length-and-character-limits).
 
-[Preview all 28 materials on GitHub](examples/Materials-compat.svg) · [Editable Inkscape SVG](examples/Materials.svg) · [View the full-size Quality PNG](docs/images/Materials.png) · [Download the matching source bundle](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.1/PowerGradient-0.3.1-source.tar.xz)
+[![Orbit in silk lettering beside three iridescent waves, above a circle, star, rounded rectangle and spiral.](docs/images/Orbit.png)](examples/Orbit.svg)
+
+[Open the editable Orbit example](examples/Orbit.svg) · [Export a copy for sharing](#share-as-standard-svg) · [Use the unfolded editor](#smooth-positions-and-the-unfolded-editor)
+
+[Preview all 28 materials on GitHub](examples/Materials-compat.svg) · [Editable Inkscape SVG](examples/Materials.svg) · [View the full-size Quality PNG](docs/images/Materials.png) · [Download the matching source bundle](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.0/PowerGradient-0.4.0-source.tar.xz)
 
 Power Gradient is a Live Path Effect that lets a gradient follow a stroke around bends, through crossings and across changes in width. Edit the stops in **Path Effects** or with the **Gradient tool** (G), then reshape the path or drag a PowerStroke width handle. The shading follows the edit.
 
@@ -75,7 +79,7 @@ inkscape-libs-1.4.4-5.fc45.x86_64
 
 This package only works with those Fedora RPMs. Flatpak, Snap and AppImage installations are unsupported.
 
-**2. Download and verify.** The archive name is the same as in earlier releases. Save the [Fedora archive](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.1/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz) and [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.3.1/SHA256SUMS) from **v0.3.1** in a new, empty folder. Open a terminal there and run the following command.
+**2. Download and verify.** The archive name is the same as in earlier releases. Save the [Fedora archive](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz) and [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.0/SHA256SUMS) from **v0.4.0** in a new, empty folder. Open a terminal there and run the following command.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -101,7 +105,7 @@ Install from the new package directory. If the installer reports an existing lau
 ./power-gradient install
 ```
 
-**4. Try it.** Launch Inkscape from GNOME and open a copy of **Materials.svg** from the extracted folder. Select a sample and open **Path → Path Effects**. Expand **Power Gradient presets & checks** and choose **Materials**. Search for `M03` and click **Apply independently** to shade just that path in polished gold. The archive also includes [Ribbons.svg](examples/Ribbons.svg) for [on-canvas editing](#edit-stops-on-the-canvas) and [Studio.svg](examples/Studio.svg) with nine more examples.
+**4. Try it.** Launch Inkscape from GNOME and open a copy of **Materials.svg** from the extracted folder. Select a sample and open **Path → Path Effects**. Expand **Power Gradient presets & checks** and choose **Materials**. Search for `M03` and click **Apply independently** to shade just that path in polished gold. Try [Orbit.svg](examples/Orbit.svg) for lettering, shapes and compound strokes. The archive also includes [Ribbons.svg](examples/Ribbons.svg) for [on-canvas editing](#edit-stops-on-the-canvas) and [Studio.svg](examples/Studio.svg) with nine more examples.
 
 Keep an editable master in Inkscape SVG. Older builds do not understand the extra strips, positions or preset links. [Flatten a copy](#share-as-standard-svg) before sharing with someone using another version.
 
@@ -131,7 +135,7 @@ cd PowerGradientLPE
 ./scripts/inkscape.sh
 ```
 
-The build script verifies the [official source archive](https://inkscape.org/release/inkscape-1.4.4/source/archive/xz/dl/) against its published SHA-256, applies the [integration](inkscape-1.4.4.patch), [mesh export](inkscape-1.4.4-mesh.patch), [parallel editor and resource](inkscape-1.4.4-parallel.patch), [mesh quality](inkscape-1.4.4-quality.patch), [PowerStroke opacity](inkscape-1.4.4-opacity.patch), [strip positions and presets](inkscape-1.4.4-studio.patch), [canvas guides](inkscape-1.4.4-guides.patch), [unfolded editor](inkscape-1.4.4-unfolded.patch) [desktop integration](inkscape-1.4.4-desktop.patch) and [document export](inkscape-1.4.4-export.patch) patches, and copies the [effect sources](src/) into the extracted tree. It builds under `build/` and leaves the system installation untouched. The development configuration disables optimization, translations, Poppler and ImageMagick integration. Set `JOBS` to change the default of six parallel build jobs.
+The build script verifies the [official source archive](https://inkscape.org/release/inkscape-1.4.4/source/archive/xz/dl/) against its published SHA-256, applies the [integration](inkscape-1.4.4.patch), [mesh export](inkscape-1.4.4-mesh.patch), [parallel editor and resource](inkscape-1.4.4-parallel.patch), [mesh quality](inkscape-1.4.4-quality.patch), [PowerStroke opacity](inkscape-1.4.4-opacity.patch), [strip positions and presets](inkscape-1.4.4-studio.patch), [canvas guides](inkscape-1.4.4-guides.patch), [unfolded editor](inkscape-1.4.4-unfolded.patch), [desktop integration](inkscape-1.4.4-desktop.patch), [document export](inkscape-1.4.4-export.patch), [text selection](inkscape-1.4.4-text.patch), [text conversion](inkscape-1.4.4-convert.patch) and [native shapes](inkscape-1.4.4-shapes.patch) patches, and copies the [effect sources](src/) into the extracted tree. It builds under `build/` and leaves the system installation untouched. The development configuration disables optimization, translations, Poppler and ImageMagick integration. Set `JOBS` to change the default of six parallel build jobs.
 
 The launcher uses a separate application ID and preferences directory. To open the editable studies shown above, run the following command.
 
@@ -143,7 +147,7 @@ The launcher uses a separate application ID and preferences directory. To open t
 
 ![Inkscape’s multicolor effect menu with the pink figure-eight Power Gradient icon next to Power stroke.](docs/images/lpe-picker.png)
 
-1. Draw a single open or closed path. For the ribbon, draw a wave with four nodes, apply **Power stroke**, choose **Butt** caps and widen the two bends.
+1. Draw a shape or select an open, closed or compound path. For lettering, follow the [editable text instructions](#editable-text). For the ribbon, draw a wave with four nodes, apply **Power stroke**, choose **Butt** caps and widen the two bends.
 2. Open **Path → Path Effects** and choose **Power Gradient**. Look for the [figure-eight icon](src/icons/powergradient.svg). Keep this effect last, immediately after Power stroke when using both.
 3. Choose **Mapping**. A linear gradient already on the stroke, or the fill after Power stroke, becomes the first strip. A solid color starts with two matching stops. For other paint types, **Create linear gradient** replaces the paint. Save a copy first if you want to keep a different paint server.
 4. For **Parallel gradients**, enable **Centerline** if desired. On first entry the new strips start with copies of the primary gradient. Changing modes hides the extra strips and preserves their values.
@@ -157,6 +161,47 @@ Before exporting a PNG from the GUI, enable **High-quality rendering** in the Po
 ![Inkscape 1.4.4 with the ribbon selected. The Path Effects dock shows Power stroke and Power Gradient with the third centerline stop selected at 32%.](docs/images/studio/editor.png)
 
 **If a PowerStroke looks faded with every stop at 100%**, check its fill opacity. Earlier builds could carry over a hidden fill opacity when converting a stroke to an outline. To restore full fill opacity, select the affected path with the Selector, right-click the **Fill** swatch at the bottom left and choose **Make Fill Opaque**. This preserves the gradient stops and object opacity. The v0.1.1 fix applies to new PowerStrokes and leaves existing artwork unchanged.
+
+### Editable shapes and compound paths
+
+Open a copy of [Orbit.svg](examples/Orbit.svg) in the patched Inkscape. It uses **DejaVu Sans Bold**. The [PNG preview](docs/images/Orbit.png) shows the intended result if your viewer uses the ordinary SVG gradients.
+
+- **Shapes.** Select a circle, ellipse, arc, rectangle, star, regular polygon or spiral. Apply Power Gradient directly from **Path → Path Effects** or use a preset. The shape keeps its native controls. Try changing the number of points on the star in Orbit or drag the rectangle’s corner handle. The four shapes share the **Orbit foil** preset, so a stop edit affects all four while a geometry edit affects only the selected shape.
+- **Compound paths.** Select the three waves. They form one path with three open subpaths. Each subpath starts the gradient at 0% and runs to 100% in its own direction. The middle wave goes right to left. Open ends keep their caps and closed loops include their closing segment. A compound fill keeps its holes. Canvas guides and the unfolded preview use the first drawable subpath. A stop edit affects every subpath.
+- **Conversion.** Choose **Path → Object to Path** (Shift+Ctrl+C) on a native shape to trade its shape controls for editable nodes. Power Gradient, the preset link and the effects that feed it stay live. Undo once to get the shape controls back. Running the command a second time on an ordinary path removes its live effects.
+
+### Editable text
+
+Select **one text object**. In **Path → Path Effects**, expand **Power Gradient presets & checks**, choose a material or document preset and click **Apply independently** or **Apply linked**. Both keep the lettering editable. The linked option also shares the gradient settings through a preset.
+
+Inkscape creates a separate **Power Gradient text stroke** path above the text. Its **Clone Original** effect follows the glyph outlines. Power Gradient replaces the previous stroke, including strokes on individual spans. The text keeps its fills. The new outline uses the text object’s stroke width, or 5% of its font size if it had no stroke. Undo once to restore the old stroke and remove the outline.
+
+| To change | Select |
+| --- | --- |
+| Wording, typeface or spacing | The original text with the Text tool |
+| Stroke width, stops or material | **Power Gradient text stroke** in Layers and Objects. Applying another preset to the original text adds another outline. |
+| Letter shapes with the Node tool | The **text**, then choose **Path → Object to Path**. You can include the outline in the selection. |
+
+Conversion moves Power Gradient onto the resulting path and removes the generated outline. If Inkscape splits differently styled spans into a group, each path keeps its fill and gets its own effect. Linked presets stay linked. Undo once to return to editable text. When outlines are stacked, only the lowest eligible outline transfers. Keep the original and its generated outline in the same group. Additional effects on the outline can prevent automatic transfer.
+
+Keep the font installed to edit the text. Edit and save in Inkscape before rendering headlessly, since changing only the text in an XML editor can leave the stored outline out of date. For legacy flowed text, convert a copy to paths first.
+
+#### Text length and character limits
+
+**Power Gradient has a rendering limit.** There is no fixed character count. The live effect can use up to **256,000 samples** (grid vertices) across the entire text outline, including holes, dots and accents. This check runs even if you never export a mesh. Curves, the typeface, the number of strips and stops, and **Smooth shading** all affect how much fits.
+
+These are [measured examples](docs/verification.md#text-length-checks) for one text object in **DejaVu Sans Bold**, 100 px, with a 5 px stroke and the default **F01 Silk** material. Each row repeats one letter without spaces. The numbers are specific to these settings.
+
+| Letter | Contours per letter | Last count with Power Gradient | First count with fallback paint |
+| --- | ---: | ---: | ---: |
+| `I` | 1 | 40 | 41 |
+| `i` | 2 | 20 | 21 |
+| `O` | 2 | 11 | 12 |
+| `B` | 3 | 9 | 10 |
+
+The `B` has an outer contour and two holes. The `I` has one straight-sided outline. Curves need extra samples, which also explains why fewer `O`s fit than lowercase `i`s despite both having two contours.
+
+When the limit is exceeded, the entire outline uses its ordinary SVG gradient. The text stays complete and editable. Run **Find & select fallbacks** in **Power Gradient presets & checks**. Split the lettering into separate text objects and apply the same **Document** preset to each for consistent edits. You can also turn off **Smooth shading** or reduce strips and stops. Recheck before exporting. The Export dialog stops if a visible effect still reports a problem.
 
 ### Edit stops on the canvas
 
@@ -204,7 +249,7 @@ For a worked example, run `python3 tests/positions.py` after building. Open `bui
 
 In **Path → Path Effects**, expand **Power Gradient presets & checks** and choose **Materials**. Search by code or name, filter by category, then click a preview or navigate with the arrow keys. The taper and straight stroke show how the same lighting follows different widths. Browsing leaves the drawing unchanged.
 
-Select one or more continuous strokes or PowerStroke paths. **Apply independently** gives each its own editable copy. **Apply linked** creates one new preset shared by this selection, even if a preset with that name already exists. To extend an edited group, choose its preset under **Document** and use **Apply linked** there.
+Select one or more paths, native shapes or PowerStroke outlines, or [one text object](#editable-text). **Apply independently** gives each its own editable copy. **Apply linked** creates one new preset shared by this selection, even if a preset with that name already exists. To extend an edited group, choose its preset under **Document** and use **Apply linked** there.
 
 [Preview the materials in Plain SVG](examples/Materials-compat.svg) or [view the full-size PNG](docs/images/Materials.png). To edit the gradients, open a copy of the [live sheet](examples/Materials.svg) included in the Fedora download. Drag a stop on the Satin taper in the stacked or unfolded editor. Its matching straight stroke changes with it. Select the straight stroke and click **Detach** before editing it alone. The kingfisher above the samples is independent of all 28 pairs.
 
@@ -213,7 +258,7 @@ Select one or more continuous strokes or PowerStroke paths. **Apply independentl
 Expand **Power Gradient presets & checks** above the effect list and choose **Document**. Select a painted path, enter a unique name and click **Save current treatment**. Saving takes a snapshot. The source remains independent unless you explicitly link it.
 
 - **Apply independently** copies the treatment to each selected path. Use this for variations.
-- **Apply linked** connects the selected paths to the preset. Changes in the Power Gradient editor affect the preset and all its linked paths, including linked duplicates. The editor displays the name and count. Hover over the count for IDs or click **Select linked paths**. The original curves, widths, transforms, independent fills and object opacities remain local.
+- **Apply linked** connects the selected paths to the preset. Changes in the Power Gradient editor affect the preset and all its linked paths, including linked duplicates. The editor displays the name and count. Hover over the count for IDs or click **Select linked objects**. The original curves, widths, transforms, independent fills and object opacities remain local.
 - **Detach** copies the current treatment without changing its appearance. Use this before varying one instance.
 
 The list displays document IDs to distinguish same-name presets pasted from another SVG. Reopen the section to refresh the list after paste or undo. Use the Power Gradient editor for shared edits. Replacing the primary paint server in Fill and Stroke can break its connection to the shared vector. Reapply the linked preset to restore the connection.
@@ -269,7 +314,7 @@ Keep the editable master in Inkscape SVG. On a copy, open the **▼** menu in th
 
 | Command | Result | When to use it |
 | --- | --- | --- |
-| **Flatten to Mesh** | One path with an editable mesh gradient. An ordinary stroke keeps its centerline and independent fill. A PowerStroke becomes a filled outline. | Continue editing in stock Inkscape. |
+| **Flatten to Mesh** | One editable mesh per subpath. Ordinary strokes keep their centerlines and share one compound fill. A PowerStroke becomes a filled outline. | Continue editing in stock Inkscape. |
 | **Flatten to Portable SVG** | Clipped vector paths with standard linear gradients. No mesh, live effect or raster image is required. | Save as **Plain SVG** for browsers and other renderers. |
 
 To edit a mesh, double-click the group, select the path inside and choose the **Mesh** tool. Enable stroke handles for an ordinary stroke or fill handles for a PowerStroke outline. Editing the path after flattening no longer recalculates the gradient. Some SVG viewers omit mesh paint, even in a file saved as Plain SVG.
@@ -308,6 +353,8 @@ python3 scripts/render-comparisons.py --studio
 python3 scripts/render-mesh-quality.py --studio
 ```
 
+Run `python3 tests/compound.py` to check just the compound cases. It compares all four mappings with separate strokes, checks tight joins and both vector conversions, and reopens native shapes, linked text and converted glyphs.
+
 The suite includes a synthetic tapered stroke and its control and the editable ribbon examples in addition to the original 27 examples on four sheets. It saves and reopens the live SVGs, checks the flattened groups and their references, and compares stock Inkscape and librsvg renders against the live output. It also checks moved stops and reversal on an unevenly divided path. For each sheet, the suite writes `build/*-flat.svg` for portable output and `build/*-mesh.svg` for mesh output. Stock Inkscape renders, saves and reopens the mesh versions. Tests also check independent stop counts, reversed paths, coincident stops, opacity, centerline smoothing, edge sharing and cleanup with the effect disabled.
 
 The two render commands read the editable studies from [Studio.svg](examples/Studio.svg) and write the comparisons under `docs/images/studio/`. The second command uses the ribbon isolated by the first. The individual SVGs and meshes are in `build/studio/`. The editor and effect picker images are screenshots from the running application.
@@ -332,7 +379,7 @@ See the [manual checks](docs/verification.md) for the panel, clipboard, undo and
 - The LPE keeps the incoming geometry and builds a Cairo mesh from the active gradients at draw time.
 - The parallel renderer samples the union of stop offsets along the arc length of an adaptively subdivided spine. It fits cubic patch edges between those mandatory positions. Optional monotone cubic interpolation samples color and opacity more densely near changes of slope. These extra samples stay in memory. Only the open editor keeps a cache of outline intersections.
 - For PowerStroke, the effect uses the input centerline and output outline. At crossings it matches opposite edges using width symmetry, tangent alignment and the previous width. Complex crossings, tight bends, cusps and abrupt width changes can still produce artifacts.
-- Use one continuous path. Unsupported input or excessive complexity falls back to normal paint. Limits include 256 stops per gradient, 4,096 sample points per contour and 32,000 grid vertices before curve fitting. Smooth shading uses more samples and can reach this limit sooner. Compound paths, markers, non-scaling strokes, arbitrary effect order and direct command-line PDF export are outside the verified cases.
+- If any subpath fails, the whole object falls back to normal paint. Limits include 256 stops per gradient, 4,096 sample points per contour, 32,000 grid vertices per spine and 256,000 per object before curve fitting. For long text, try shorter runs or disable Smooth shading. Compound PowerStroke needs one boundary per open spine and two per closed spine in input order. Markers, non-scaling strokes, arbitrary effect order and direct command-line PDF export are outside the verified cases.
 - **Flatten to Mesh** fits curved patch edges to the live samples. Rows advance along the path to preserve crossing order. Very tight curves can still need many mesh handles.
 - **Flatten to Portable SVG** approximates the mesh with narrow strips. Files can contain hundreds of paths per stroke. Tight bends, crossing boundaries and transparent stops can differ from the live rendering. Translucent strips reduce overlap as the paint fades to avoid dark seams. Some renderers ignore the SVG crispEdges hint. Prefer mesh for close-up inspection in Inkscape. Check the copy at the intended output size.
 - On Fedora with Cairo 1.18.6, switching Inkscape’s **Use dithering** changed pixels in a plain linear gradient export. The same switch produced identical Power Gradient mesh pixels. Smooth shading addresses highlight shape and cannot eliminate all 8-bit color banding.

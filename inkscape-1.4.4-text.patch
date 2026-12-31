@@ -1,0 +1,13 @@
+--- a/src/ui/dialog/livepatheffect-editor.cpp
++++ b/src/ui/dialog/livepatheffect-editor.cpp
+@@ -500,7 +500,9 @@
+             char* info = _("Selected object does not support Live Path Effects");
+             char* labeltext = _("Convert object to path");
+             if (is<SPText>(selected) || is<SPFlowtext>(selected)) {
+-                info = _("Text objects do not support Live Path Effects");
++                info = is<SPText>(selected)
++                    ? _("For an editable text stroke, open\nPower Gradient presets & checks.")
++                    : _("Text objects do not support Live Path Effects");
+                 labeltext = _("Convert text to paths");
+             }
+             else if (is<SPPolygon>(selected)) {

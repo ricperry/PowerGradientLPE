@@ -4,7 +4,7 @@
 #include <string>
 
 class SPDocument;
-class SPPath;
+class SPShape;
 
 namespace Inkscape {
 namespace Extension { class Output; }
@@ -24,6 +24,6 @@ bool writeCompact(XML::Document *xml, char const *base, std::string const &filen
 
 } // namespace PowerGradientExport
 namespace LivePathEffect {
-bool renderPowerGradient(XML::Node *group, SPPath *path, std::string const &prefix, bool mesh);
+bool renderPowerGradient(XML::Node *group, SPShape *path, std::string const &prefix, bool mesh);
 }
 } // namespace Inkscape

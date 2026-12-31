@@ -15,7 +15,7 @@
 #include "object/sp-paint-server-reference.h"
 
 class SPStyle;
-class SPPath;
+class SPShape;
 class SPLinearGradient;
 class SPGradient;
 
@@ -67,12 +67,12 @@ public:
     struct GuidePoint { double offset; Geom::Point point; };
     using Guide = std::vector<GuidePoint>;
     using Guides = std::array<Guide, 5>;
-    Guides canvasGuides(SPPath *path, bool fill);
+    Guides canvasGuides(SPShape *path, bool fill);
     unsigned canvasSide() const;
     unsigned sourceLane(unsigned side) const;
     unsigned canvasLane() const { return sourceLane(canvasSide()); }
-    static SPGradient *laneVector(SPPath *path, unsigned lane, bool edit);
-    double displayOffset(SPPath *path, unsigned lane, unsigned index, double authored) const;
+    static SPGradient *laneVector(SPShape *path, unsigned lane, bool edit);
+    double displayOffset(SPShape *path, unsigned lane, unsigned index, double authored) const;
     unsigned canvas_side = 0;
 
     static void applyPaint(SPStyle const &style, NRStyleData &drawing);
@@ -84,18 +84,18 @@ private:
     // Owned only for the duration of an unfolded drag. No XML or undo
     // transaction until release, including when a vector needs to fork.
     struct Preview {
-        SPPath *owner;
+        SPShape *owner;
         StripCurve::Profile keys;
         unsigned lane = 5, stop = 0;
         double offset = 0;
         bool padded = false;
     };
     std::weak_ptr<Preview> preview;
-    static bool drawUnfolded(SPPath *, cairo_t *, double width, double height);
+    static bool drawUnfolded(SPShape *, cairo_t *, double width, double height);
     int selected_station = -1;
     std::shared_ptr<PowerGradientGeometry> beginEditing();
     std::weak_ptr<PowerGradientGeometry> geometry;
-    void initialize(SPPath *path);
+    void initialize(SPShape *path);
     // Process-local display state, deliberately outside the SVG parameters.
     static bool high_quality;
     static sigc::signal<void> quality_changed;
@@ -131,8 +131,8 @@ public:
     void setting(char const *key, std::string const &value);
     static Gtk::Widget *studio(std::function<SPDesktop *()> owner);
     static std::string command(Selection *, std::string const &);
-    std::string diagnostic(SPPath *);
-    std::string scope(SPPath *);
+    std::string diagnostic(SPShape *);
+    std::string scope(SPShape *);
 };
 
 } // namespace LivePathEffect

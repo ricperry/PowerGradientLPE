@@ -1,0 +1,69 @@
+--- a/src/path-chemistry.cpp
++++ b/src/path-chemistry.cpp
+@@ -24,6 +24,7 @@
+ #include "document-undo.h"
+ #include "document.h"
+ #include "helper/geom-pathstroke.h"
++#include "live_effects/powergradient-text.h"
+ #include "message-stack.h"
+ #include "path-chemistry.h"
+ #include "text-editing.h"
+@@ -301,6 +302,12 @@
+     }
+ }
+ 
++using Inkscape::LivePathEffect::TextStrokeTransfers;
++
++static bool items_to_curves(std::vector<SPItem *> const &items, std::vector<SPItem *> &selected,
++                            std::vector<Inkscape::XML::Node *> &to_select, bool skip_all_lpeitems,
++                            TextStrokeTransfers const *strokes);
++
+ void ObjectSet::toCurves(bool skip_undo, bool clonesjustunlink)
+ {
+     if (isEmpty()) {
+@@ -322,7 +329,8 @@
+     std::vector<Inkscape::XML::Node*> to_select;
+     std::vector<SPItem*> items(selected);
+ 
+-    did = sp_item_list_to_curves(items, selected, to_select);
++    TextStrokeTransfers strokes(sp_degroup_list(items));
++    did = items_to_curves(items, selected, to_select, false, &strokes);
+     if (did) {
+         setReprList(to_select);
+         addList(selected);
+@@ -377,9 +385,17 @@
+ bool
+ sp_item_list_to_curves(const std::vector<SPItem*> &items, std::vector<SPItem*>& selected, std::vector<Inkscape::XML::Node*> &to_select, bool skip_all_lpeitems)
+ {
++    return items_to_curves(items, selected, to_select, skip_all_lpeitems, nullptr);
++}
++
++static bool items_to_curves(std::vector<SPItem *> const &items, std::vector<SPItem *> &selected,
++                            std::vector<Inkscape::XML::Node *> &to_select, bool skip_all_lpeitems,
++                            TextStrokeTransfers const *strokes)
++{
+     bool did = false;
+     for (auto item : items){
+         g_assert(item != nullptr);
++        if (strokes && strokes->contains(item)) continue;
+         SPDocument *document = item->document;
+ 
+         auto group = cast<SPGroup>(item);
+@@ -446,7 +462,7 @@
+             std::vector<Inkscape::XML::Node*> item_to_select;
+             std::vector<SPItem*> item_selected;
+             
+-            if (sp_item_list_to_curves(item_list, item_selected, item_to_select))
++            if (items_to_curves(item_list, item_selected, item_to_select, false, strokes))
+                 did = true;
+ 
+ 
+@@ -460,6 +476,8 @@
+         did = true;
+         selected.erase(remove(selected.begin(), selected.end(), item), selected.end());
+ 
++        if (strokes) strokes->transfer(item, repr, selected);
++
+         // remember the position of the item
+         gint pos = item->getRepr()->position();
+         // remember parent

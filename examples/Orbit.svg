@@ -1,0 +1,181 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<svg xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg" width="1080" height="580" viewBox="0 0 1080 580" version="1.1" id="svg2" sodipodi:docname="design.svg">
+  <sodipodi:namedview id="namedview2" pagecolor="#ffffff" bordercolor="#000000" borderopacity="0.25" inkscape:showpageshadow="2" inkscape:pageopacity="0.0" inkscape:pagecheckerboard="0" inkscape:deskcolor="#d1d1d1"/>
+  <title id="title1">Orbit · Editable lettering, compound strokes and native shapes</title>
+  <defs id="defs2">
+    <inkscape:path-effect effect="powergradient" id="path-effect107" is_visible="true" lpeversion="1" mapping="parallel" reverse="false" use_center="true" smooth_shading="false" edge_source="independent" powergradient-center="#powerRamp76" powergradient-right="#powerRamp84" powergradient-inner-left="#powerRamp90" powergradient-inner-right="#powerRamp97" powergradient-primary="" strip_positions="0 .25 .31 .39 .23 .42 .71 .79 .45 .19 .36 .45 .7 .09 .31 .34 .88 .34 .61 .69 1 .25 .31 .39" position_interpolation="smooth" powergradient-preset="#powerPreset70" preset_name=""/>
+    <inkscape:path-effect effect="powergradient" id="path-effect105" is_visible="true" lpeversion="1" mapping="parallel" reverse="false" use_center="true" smooth_shading="false" edge_source="independent" powergradient-center="#powerRamp76" powergradient-right="#powerRamp84" powergradient-inner-left="#powerRamp90" powergradient-inner-right="#powerRamp97" powergradient-primary="" strip_positions="0 .25 .31 .39 .23 .42 .71 .79 .45 .19 .36 .45 .7 .09 .31 .34 .88 .34 .61 .69 1 .25 .31 .39" position_interpolation="smooth" powergradient-preset="#powerPreset70" preset_name=""/>
+    <inkscape:path-effect effect="powergradient" id="path-effect103" is_visible="true" lpeversion="1" mapping="parallel" reverse="false" use_center="true" smooth_shading="false" edge_source="independent" powergradient-center="#powerRamp76" powergradient-right="#powerRamp84" powergradient-inner-left="#powerRamp90" powergradient-inner-right="#powerRamp97" powergradient-primary="" strip_positions="0 .25 .31 .39 .23 .42 .71 .79 .45 .19 .36 .45 .7 .09 .31 .34 .88 .34 .61 .69 1 .25 .31 .39" position_interpolation="smooth" powergradient-preset="#powerPreset70" preset_name=""/>
+    <inkscape:path-effect effect="powergradient" id="path-effect68" is_visible="true" lpeversion="1" mapping="parallel" reverse="false" use_center="true" smooth_shading="false" edge_source="independent" powergradient-center="#powerRamp76" powergradient-right="#powerRamp84" powergradient-inner-left="#powerRamp90" powergradient-inner-right="#powerRamp97" powergradient-primary="" strip_positions="0 .25 .31 .39 .23 .42 .71 .79 .45 .19 .36 .45 .7 .09 .31 .34 .88 .34 .61 .69 1 .25 .31 .39" position_interpolation="smooth" powergradient-preset="#powerPreset70" preset_name=""/>
+    <inkscape:path-effect effect="powergradient" id="path-effect33" is_visible="true" lpeversion="1" preset_name="" mapping="parallel" reverse="false" smooth_shading="false" use_center="true" edge_source="independent" strip_positions="0 .25 .31 .39 .23 .42 .71 .79 .45 .19 .36 .45 .7 .09 .31 .34 .88 .34 .61 .69 1 .20 .45 .51" position_interpolation="smooth" powergradient-center="#powerRamp41" powergradient-right="#powerRamp49" powergradient-inner-left="#powerRamp55" powergradient-inner-right="#powerRamp62"/>
+    <inkscape:path-effect effect="powergradient" id="path-effect3" is_visible="true" lpeversion="1" mapping="parallel" reverse="false" use_center="true" smooth_shading="true" edge_source="independent" powergradient-center="#powerRamp8" powergradient-right="#powerRamp15" powergradient-inner-left="#powerRamp21" powergradient-inner-right="#powerRamp27" powergradient-primary="" strip_positions="0 .10 .18 .51 .25 .13 .26 .48 .53 .34 .55 .68 .68 .56 .73 .84 .87 .41 .51 .63 1 .10 .18 .51" position_interpolation="smooth" powergradient-preset="#powerPreset3" preset_name=""/>
+    <inkscape:path-effect effect="clone_original" css_properties="" attributes="" linkeditem="#word" is_visible="true" method="bsplinespiro" allow_transforms="false" id="path-effect2" lpeversion="1"/>
+    <radialGradient id="space" cx=".35" cy=".1" r=".98">
+      <stop stop-color="#1c2441" id="stop1"/>
+      <stop offset="1" stop-color="#080c1a" id="stop2"/>
+    </radialGradient>
+    <linearGradient id="powerRamp3" powergradient-owned="linked">
+      <stop offset="0" style="stop-color:#441759;stop-opacity:1" id="stop3"/>
+      <stop offset="0.28999999" style="stop-color:#b759bd;stop-opacity:1" id="stop4"/>
+      <stop offset="0.47999999" style="stop-color:#f5a3e6;stop-opacity:1" id="stop5"/>
+      <stop offset="0.66000003" style="stop-color:#742784;stop-opacity:1" id="stop6"/>
+      <stop offset="0.82999998" style="stop-color:#9c40a8;stop-opacity:1" id="stop7"/>
+      <stop offset="1" style="stop-color:#441759;stop-opacity:1" id="stop8"/>
+    </linearGradient>
+    <linearGradient id="powerRamp8" powergradient-owned="linked">
+      <stop offset="0" style="stop-color:#c166d6;stop-opacity:1" id="stop9"/>
+      <stop offset="0.23999999" style="stop-color:#ffa6fc;stop-opacity:1" id="stop10"/>
+      <stop offset="0.38999999" style="stop-color:#fffbec;stop-opacity:1" id="stop11"/>
+      <stop offset="0.51999998" style="stop-color:#fff2fd;stop-opacity:1" id="stop12"/>
+      <stop offset="0.66000003" style="stop-color:#cf66ee;stop-opacity:1" id="stop13"/>
+      <stop offset="0.81" style="stop-color:#fff2fc;stop-opacity:1" id="stop14"/>
+      <stop offset="1" style="stop-color:#c166d6;stop-opacity:1" id="stop15"/>
+    </linearGradient>
+    <linearGradient id="powerRamp15" powergradient-owned="linked">
+      <stop offset="0" style="stop-color:#260c44;stop-opacity:1" id="stop16"/>
+      <stop offset="0.28" style="stop-color:#4a1569;stop-opacity:1" id="stop17"/>
+      <stop offset="0.55000001" style="stop-color:#78196e;stop-opacity:1" id="stop18"/>
+      <stop offset="0.72000003" style="stop-color:#e968bb;stop-opacity:1" id="stop19"/>
+      <stop offset="0.89999998" style="stop-color:#7e2473;stop-opacity:1" id="stop20"/>
+      <stop offset="1" style="stop-color:#260c44;stop-opacity:1" id="stop21"/>
+    </linearGradient>
+    <linearGradient id="powerRamp21" powergradient-owned="linked">
+      <stop offset="0" style="stop-color:#270f4d;stop-opacity:1" id="stop22"/>
+      <stop offset="0.20999999" style="stop-color:#5f208c;stop-opacity:1" id="stop23"/>
+      <stop offset="0.41999999" style="stop-color:#f3b2fb;stop-opacity:1" id="stop24"/>
+      <stop offset="0.62" style="stop-color:#6b1a85;stop-opacity:1" id="stop25"/>
+      <stop offset="0.79000002" style="stop-color:#411156;stop-opacity:1" id="stop26"/>
+      <stop offset="1" style="stop-color:#270f4d;stop-opacity:1" id="stop27"/>
+    </linearGradient>
+    <linearGradient id="powerRamp27" powergradient-owned="linked">
+      <stop offset="0" style="stop-color:#501776;stop-opacity:1" id="stop28"/>
+      <stop offset="0.22" style="stop-color:#be4ec1;stop-opacity:1" id="stop29"/>
+      <stop offset="0.47999999" style="stop-color:#931ba6;stop-opacity:1" id="stop30"/>
+      <stop offset="0.69999999" style="stop-color:#350955;stop-opacity:1" id="stop31"/>
+      <stop offset="0.88999999" style="stop-color:#be4db4;stop-opacity:1" id="stop32"/>
+      <stop offset="1" style="stop-color:#501776;stop-opacity:1" id="stop33"/>
+    </linearGradient>
+    <inkscape:path-effect effect="powergradient" id="powerPreset3" preset_name="Orbit silk" mapping="parallel" reverse="false" smooth_shading="true" use_center="true" edge_source="independent" strip_positions="0 .10 .18 .51 .25 .13 .26 .48 .53 .34 .55 .68 .68 .56 .73 .84 .87 .41 .51 .63 1 .10 .18 .51" position_interpolation="smooth" powergradient-primary="#powerRamp3" powergradient-center="#powerRamp8" powergradient-right="#powerRamp15" powergradient-inner-left="#powerRamp21" powergradient-inner-right="#powerRamp27"/>
+    <linearGradient id="powerPaint33" xlink:href="#powerRamp3" powergradient-owned="paint"/>
+    <linearGradient id="powerRamp33">
+      <stop offset="0" style="stop-color:#667cff;stop-opacity:1;" id="stop34"/>
+      <stop offset="1" style="stop-color:#667cff;stop-opacity:1;" id="stop35"/>
+    </linearGradient>
+    <linearGradient id="powerRamp35" powergradient-owned="private">
+      <stop offset="0" style="stop-color:#492965;stop-opacity:1" id="stop36"/>
+      <stop offset="0.22" style="stop-color:#e449a2;stop-opacity:1" id="stop37"/>
+      <stop offset="0.41" style="stop-color:#88c0ff;stop-opacity:1" id="stop38"/>
+      <stop offset="0.64999998" style="stop-color:#28bfae;stop-opacity:1" id="stop39"/>
+      <stop offset="0.80000001" style="stop-color:#efa2ef;stop-opacity:1" id="stop40"/>
+      <stop offset="1" style="stop-color:#8c52bd;stop-opacity:1" id="stop41"/>
+    </linearGradient>
+    <linearGradient inkscape:collect="always" xlink:href="#powerRamp35" id="powerPaint41" x1="758" y1="177" x2="1017" y2="177" gradientUnits="userSpaceOnUse" powergradient-owned="paint"/>
+    <linearGradient id="powerRamp41" powergradient-owned="private">
+      <stop offset="0" style="stop-color:#e9fdff;stop-opacity:1" id="stop42"/>
+      <stop offset="0.12" style="stop-color:#79f7fa;stop-opacity:1" id="stop43"/>
+      <stop offset="0.25" style="stop-color:#ffb4ed;stop-opacity:1" id="stop44"/>
+      <stop offset="0.44" style="stop-color:#fff5ac;stop-opacity:1" id="stop45"/>
+      <stop offset="0.54000002" style="stop-color:#ffffea;stop-opacity:1" id="stop46"/>
+      <stop offset="0.70999998" style="stop-color:#a1fffc;stop-opacity:1" id="stop47"/>
+      <stop offset="0.86000001" style="stop-color:#ffdfea;stop-opacity:1" id="stop48"/>
+      <stop offset="1" style="stop-color:#a0fafa;stop-opacity:1" id="stop49"/>
+    </linearGradient>
+    <linearGradient id="powerRamp49" powergradient-owned="private">
+      <stop offset="0" style="stop-color:#f8b079;stop-opacity:1" id="stop50"/>
+      <stop offset="0.19" style="stop-color:#fc81ce;stop-opacity:1" id="stop51"/>
+      <stop offset="0.38" style="stop-color:#6af7fe;stop-opacity:1" id="stop52"/>
+      <stop offset="0.58999997" style="stop-color:#ffe398;stop-opacity:1" id="stop53"/>
+      <stop offset="0.75999999" style="stop-color:#fc90ef;stop-opacity:1" id="stop54"/>
+      <stop offset="1" style="stop-color:#b5e6fc;stop-opacity:1" id="stop55"/>
+    </linearGradient>
+    <linearGradient id="powerRamp55" powergradient-owned="private">
+      <stop offset="0" style="stop-color:#ab76fb;stop-opacity:1" id="stop56"/>
+      <stop offset="0.16" style="stop-color:#fff99a;stop-opacity:1" id="stop57"/>
+      <stop offset="0.34" style="stop-color:#f1a5f1;stop-opacity:1" id="stop58"/>
+      <stop offset="0.49000001" style="stop-color:#83fffc;stop-opacity:1" id="stop59"/>
+      <stop offset="0.68000001" style="stop-color:#b296ff;stop-opacity:1" id="stop60"/>
+      <stop offset="0.88999999" style="stop-color:#ff8e9e;stop-opacity:1" id="stop61"/>
+      <stop offset="1" style="stop-color:#f7f376;stop-opacity:1" id="stop62"/>
+    </linearGradient>
+    <linearGradient id="powerRamp62" powergradient-owned="private">
+      <stop offset="0" style="stop-color:#483e89;stop-opacity:1" id="stop63"/>
+      <stop offset="0.18000001" style="stop-color:#3786a0;stop-opacity:1" id="stop64"/>
+      <stop offset="0.37" style="stop-color:#8e4bb5;stop-opacity:1" id="stop65"/>
+      <stop offset="0.54000002" style="stop-color:#db518b;stop-opacity:1" id="stop66"/>
+      <stop offset="0.77999997" style="stop-color:#388dac;stop-opacity:1" id="stop67"/>
+      <stop offset="1" style="stop-color:#994699;stop-opacity:1" id="stop68"/>
+    </linearGradient>
+    <linearGradient id="powerRamp68">
+      <stop offset="0" style="stop-color:#86dbee;stop-opacity:1;" id="stop69"/>
+      <stop offset="1" style="stop-color:#86dbee;stop-opacity:1;" id="stop70"/>
+    </linearGradient>
+    <linearGradient id="powerRamp70" powergradient-owned="linked">
+      <stop offset="0" style="stop-color:#492965;stop-opacity:1" id="stop71"/>
+      <stop offset="0.22" style="stop-color:#e449a2;stop-opacity:1" id="stop72"/>
+      <stop offset="0.41" style="stop-color:#88c0ff;stop-opacity:1" id="stop73"/>
+      <stop offset="0.64999998" style="stop-color:#28bfae;stop-opacity:1" id="stop74"/>
+      <stop offset="0.80000001" style="stop-color:#efa2ef;stop-opacity:1" id="stop75"/>
+      <stop offset="1" style="stop-color:#492965;stop-opacity:1" id="stop76"/>
+    </linearGradient>
+    <linearGradient id="powerRamp76" powergradient-owned="linked">
+      <stop offset="0" style="stop-color:#e9fdff;stop-opacity:1" id="stop77"/>
+      <stop offset="0.12" style="stop-color:#79f7fa;stop-opacity:1" id="stop78"/>
+      <stop offset="0.25" style="stop-color:#ffb4ed;stop-opacity:1" id="stop79"/>
+      <stop offset="0.44" style="stop-color:#fff5ac;stop-opacity:1" id="stop80"/>
+      <stop offset="0.54000002" style="stop-color:#ffffea;stop-opacity:1" id="stop81"/>
+      <stop offset="0.70999998" style="stop-color:#a1fffc;stop-opacity:1" id="stop82"/>
+      <stop offset="0.86000001" style="stop-color:#ffdfea;stop-opacity:1" id="stop83"/>
+      <stop offset="1" style="stop-color:#e9fdff;stop-opacity:1" id="stop84"/>
+    </linearGradient>
+    <linearGradient id="powerRamp84" powergradient-owned="linked">
+      <stop offset="0" style="stop-color:#f8b079;stop-opacity:1" id="stop85"/>
+      <stop offset="0.19" style="stop-color:#fc81ce;stop-opacity:1" id="stop86"/>
+      <stop offset="0.38" style="stop-color:#6af7fe;stop-opacity:1" id="stop87"/>
+      <stop offset="0.58999997" style="stop-color:#ffe398;stop-opacity:1" id="stop88"/>
+      <stop offset="0.75999999" style="stop-color:#fc90ef;stop-opacity:1" id="stop89"/>
+      <stop offset="1" style="stop-color:#f8b079;stop-opacity:1" id="stop90"/>
+    </linearGradient>
+    <linearGradient id="powerRamp90" powergradient-owned="linked">
+      <stop offset="0" style="stop-color:#ab76fb;stop-opacity:1" id="stop91"/>
+      <stop offset="0.16" style="stop-color:#fff99a;stop-opacity:1" id="stop92"/>
+      <stop offset="0.34" style="stop-color:#f1a5f1;stop-opacity:1" id="stop93"/>
+      <stop offset="0.49000001" style="stop-color:#83fffc;stop-opacity:1" id="stop94"/>
+      <stop offset="0.68000001" style="stop-color:#b296ff;stop-opacity:1" id="stop95"/>
+      <stop offset="0.88999999" style="stop-color:#ff8e9e;stop-opacity:1" id="stop96"/>
+      <stop offset="1" style="stop-color:#ab76fb;stop-opacity:1" id="stop97"/>
+    </linearGradient>
+    <linearGradient id="powerRamp97" powergradient-owned="linked">
+      <stop offset="0" style="stop-color:#483e89;stop-opacity:1" id="stop98"/>
+      <stop offset="0.18000001" style="stop-color:#3786a0;stop-opacity:1" id="stop99"/>
+      <stop offset="0.37" style="stop-color:#8e4bb5;stop-opacity:1" id="stop100"/>
+      <stop offset="0.54000002" style="stop-color:#db518b;stop-opacity:1" id="stop101"/>
+      <stop offset="0.77999997" style="stop-color:#388dac;stop-opacity:1" id="stop102"/>
+      <stop offset="1" style="stop-color:#483e89;stop-opacity:1" id="stop103"/>
+    </linearGradient>
+    <inkscape:path-effect effect="powergradient" id="powerPreset70" preset_name="Orbit foil" mapping="parallel" reverse="false" smooth_shading="false" use_center="true" edge_source="independent" strip_positions="0 .25 .31 .39 .23 .42 .71 .79 .45 .19 .36 .45 .7 .09 .31 .34 .88 .34 .61 .69 1 .25 .31 .39" position_interpolation="smooth" powergradient-primary="#powerRamp70" powergradient-center="#powerRamp76" powergradient-right="#powerRamp84" powergradient-inner-left="#powerRamp90" powergradient-inner-right="#powerRamp97"/>
+    <linearGradient inkscape:collect="always" xlink:href="#powerRamp70" id="powerPaint103" x1="51.5" y1="435" x2="230.5" y2="435" gradientUnits="userSpaceOnUse" powergradient-owned="paint"/>
+    <linearGradient id="powerRamp103">
+      <stop offset="0" style="stop-color:#86dbee;stop-opacity:1;" id="stop104"/>
+      <stop offset="1" style="stop-color:#86dbee;stop-opacity:1;" id="stop105"/>
+    </linearGradient>
+    <linearGradient inkscape:collect="always" xlink:href="#powerRamp70" id="powerPaint105" x1="295.05278" y1="430.11951" x2="494.94723" y2="430.11951" gradientUnits="userSpaceOnUse" powergradient-owned="paint"/>
+    <linearGradient id="powerRamp105">
+      <stop offset="0" style="stop-color:#86dbee;stop-opacity:1;" id="stop106"/>
+      <stop offset="1" style="stop-color:#86dbee;stop-opacity:1;" id="stop107"/>
+    </linearGradient>
+    <linearGradient inkscape:collect="always" xlink:href="#powerRamp70" id="powerPaint107" x1="537.5" y1="435" x2="754.5" y2="435" gradientUnits="userSpaceOnUse" powergradient-owned="paint"/>
+    <linearGradient id="powerRamp107">
+      <stop offset="0" style="stop-color:#86dbee;stop-opacity:1;" id="stop108"/>
+      <stop offset="1" style="stop-color:#86dbee;stop-opacity:1;" id="stop109"/>
+    </linearGradient>
+    <linearGradient inkscape:collect="always" xlink:href="#powerRamp70" id="powerPaint109" x1="822.5975" y1="413.49695" x2="1022.5907" y2="413.49695" gradientUnits="userSpaceOnUse" powergradient-owned="paint"/>
+  </defs>
+  <rect width="1080" height="580" fill="url(#space)" inkscape:label="Background" sodipodi:insensitive="true" id="rect2"/>
+  <text x="51" y="261" id="word" style="font-family:DejaVu Sans;font-weight:bold;font-size:221px;letter-spacing:4px;fill:#202342;stroke:none;stroke-width:12">Orbit</text>
+  <path d="m 144.88184,127.0835 q -18.99219,0 -29.45948,14.02832 -10.46728,14.02832 -10.46728,39.49511 0,25.35889 10.46728,39.38721 10.46729,14.02832 29.45948,14.02832 19.10009,0 29.56738,-14.02832 10.46728,-14.02832 10.46728,-39.38721 0,-25.46679 -10.46728,-39.49511 -10.46729,-14.02832 -29.56738,-14.02832 z m 0,-30.106938 q 38.84765,0 60.86132,22.229488 22.01368,22.2295 22.01368,61.40088 0,39.06348 -22.01368,61.29297 -22.01367,22.22949 -60.86132,22.22949 -38.73975,0 -60.861332,-22.22949 -22.013672,-22.22949 -22.013672,-61.29297 0,-39.17138 22.013672,-61.40088 22.121582,-22.229488 60.861332,-22.229488 z m 206.33154,76.076658 q -5.07178,-2.37402 -10.14356,-3.45312 -4.96386,-1.18701 -10.03564,-1.18701 -14.8916,0 -22.98486,9.604 -7.98536,9.49609 -7.98536,27.30127 V 261 H 261.43213 V 140.14062 h 38.63183 v 19.85547 q 7.44581,-11.87011 17.04981,-17.26562 9.71191,-5.50342 23.20068,-5.50342 1.94239,0 4.2085,0.21582 2.26611,0.10791 6.58252,0.64746 z m 87.52246,63.01953 q 12.40967,0 18.88428,-9.06445 6.58252,-9.06445 6.58252,-26.33008 0,-17.26562 -6.58252,-26.33008 -6.47461,-9.06445 -18.88428,-9.06445 -12.40967,0 -19.1001,9.17236 -6.58252,9.06446 -6.58252,26.22217 0,17.15772 6.58252,26.33008 6.69043,9.06445 19.1001,9.06445 z m -25.68262,-78.23486 q 7.98535,-10.57519 17.69727,-15.53906 9.71191,-5.07178 22.3374,-5.07178 22.3374,0 36.68945,17.80518 14.35205,17.69726 14.35205,45.64599 0,27.94873 -14.35205,45.75391 -14.35205,17.69726 -36.68945,17.69726 -12.62549,0 -22.3374,-4.96386 -9.71192,-5.07178 -17.69727,-15.64698 V 261 H 374.42139 V 93.091797 h 38.63183 z m 123.56446,-17.69727 h 38.63183 V 261 h -38.63183 z m 0,-47.048823 h 38.63183 v 31.509763 h -38.63183 z m 121.9458,12.733403 v 34.31542 h 39.81884 v 27.625 h -39.81884 v 51.25733 q 0,8.41699 3.34521,11.43848 3.34522,2.91357 13.27295,2.91357 h 19.85547 V 261 h -33.12842 q -22.87695,0 -32.48096,-9.49609 -9.49609,-9.60401 -9.49609,-32.48096 v -51.25733 h -19.20801 v -27.625 h 19.20801 V 105.8252 Z" id="path2" inkscape:path-effect="#path-effect2;#path-effect3" inkscape:original-d="m 144.88184,127.0835 q -18.99219,0 -29.45948,14.02832 -10.46728,14.02832 -10.46728,39.49511 0,25.35889 10.46728,39.38721 10.46729,14.02832 29.45948,14.02832 19.10009,0 29.56738,-14.02832 10.46728,-14.02832 10.46728,-39.38721 0,-25.46679 -10.46728,-39.49511 -10.46729,-14.02832 -29.56738,-14.02832 z m 0,-30.106938 q 38.84765,0 60.86132,22.229488 22.01368,22.2295 22.01368,61.40088 0,39.06348 -22.01368,61.29297 -22.01367,22.22949 -60.86132,22.22949 -38.73975,0 -60.861332,-22.22949 -22.013672,-22.22949 -22.013672,-61.29297 0,-39.17138 22.013672,-61.40088 22.121582,-22.229488 60.861332,-22.229488 z m 206.33154,76.076658 q -5.07178,-2.37402 -10.14356,-3.45312 -4.96386,-1.18701 -10.03564,-1.18701 -14.8916,0 -22.98486,9.604 -7.98536,9.49609 -7.98536,27.30127 V 261 H 261.43213 V 140.14062 h 38.63183 v 19.85547 q 7.44581,-11.87011 17.04981,-17.26562 9.71191,-5.50342 23.20068,-5.50342 1.94239,0 4.2085,0.21582 2.26611,0.10791 6.58252,0.64746 z m 87.52246,63.01953 q 12.40967,0 18.88428,-9.06445 6.58252,-9.06445 6.58252,-26.33008 0,-17.26562 -6.58252,-26.33008 -6.47461,-9.06445 -18.88428,-9.06445 -12.40967,0 -19.1001,9.17236 -6.58252,9.06446 -6.58252,26.22217 0,17.15772 6.58252,26.33008 6.69043,9.06445 19.1001,9.06445 z m -25.68262,-78.23486 q 7.98535,-10.57519 17.69727,-15.53906 9.71191,-5.07178 22.3374,-5.07178 22.3374,0 36.68945,17.80518 14.35205,17.69726 14.35205,45.64599 0,27.94873 -14.35205,45.75391 -14.35205,17.69726 -36.68945,17.69726 -12.62549,0 -22.3374,-4.96386 -9.71192,-5.07178 -17.69727,-15.64698 V 261 H 374.42139 V 93.091797 h 38.63183 z m 123.56446,-17.69727 h 38.63183 V 261 h -38.63183 z m 0,-47.048823 h 38.63183 v 31.509763 h -38.63183 z m 121.9458,12.733403 v 34.31542 h 39.81884 v 27.625 h -39.81884 v 51.25733 q 0,8.41699 3.34521,11.43848 3.34522,2.91357 13.27295,2.91357 h 19.85547 V 261 h -33.12842 q -22.87695,0 -32.48096,-9.49609 -9.49609,-9.60401 -9.49609,-32.48096 v -51.25733 h -19.20801 v -27.625 h 19.20801 V 105.8252 Z" powergradient-text-stroke="true" inkscape:label="Power Gradient text stroke" style="fill:none;stroke:url(#powerPaint33);stroke-linejoin:round" stroke-width="12"/>
+  <path inkscape:label="Three open subpaths" id="waves" style="fill:none;stroke:url(#powerPaint41);stroke-width:32;stroke-linecap:round" d="M 774,132 C 848,5 927,193 1001,66 m 0,78 C 927,271 848,83 774,210 m 0,78 c 74,-127 153,61 227,-66" inkscape:path-effect="#path-effect33" inkscape:original-d="M 774,132 C 848,5 927,193 1001,66 m 0,78 C 927,271 848,83 774,210 m 0,78 c 74,-127 153,61 227,-66"/>
+  <path id="circle" style="fill:#181f38;stroke:url(#powerPaint103);stroke-width:23" inkscape:path-effect="#path-effect68" sodipodi:type="arc" sodipodi:cx="141" sodipodi:cy="435" sodipodi:rx="78" sodipodi:ry="78" d="m 219,435 a 78,78 0 0 1 -78,78 78,78 0 0 1 -78,-78 78,78 0 0 1 78,-78 78,78 0 0 1 78,78 z"/>
+  <path id="star" sodipodi:type="star" sodipodi:sides="5" sodipodi:cx="395" sodipodi:cy="439" sodipodi:r1="93" sodipodi:r2="51" sodipodi:arg1="-1.5707963" sodipodi:arg2="-0.9424778" inkscape:flatsided="false" inkscape:rounded="0" inkscape:randomized="0" style="fill:#181f38;stroke:url(#powerPaint105);stroke-width:23;stroke-linejoin:round" inkscape:path-effect="#path-effect103" d="m 395,346 29.97705,51.74013 58.47121,12.52129 -39.94438,44.49845 6.16015,59.47871 L 395,490 l -54.66403,24.23858 6.16015,-59.47871 -39.94438,-44.49845 58.47121,-12.52129 z"/>
+  <path id="rectangle" x="549" y="361" width="194" height="148" rx="37" style="fill:#181f38;stroke:url(#powerPaint107);stroke-width:23" inkscape:path-effect="#path-effect105" sodipodi:type="rect" d="m 586,361 h 120 c 20.498,0 37,16.502 37,37 v 74 c 0,20.498 -16.502,37 -37,37 H 586 c -20.498,0 -37,-16.502 -37,-37 v -74 c 0,-20.498 16.502,-37 37,-37 z"/>
+  <path id="spiral" sodipodi:type="spiral" sodipodi:cx="910" sodipodi:cy="426" sodipodi:expansion="1" sodipodi:revolution="2.0999999" sodipodi:radius="106" sodipodi:argument="0" sodipodi:t0="0.19" style="fill:none;stroke:url(#powerPaint109);stroke-width:23;stroke-linecap:round" inkscape:path-effect="#path-effect107" d="m 893.7811,437.94014 c -13.35288,-8.3094 -12.37218,-27.33938 -3.20253,-38.32126 14.29734,-17.12297 40.68737,-15.07038 55.96476,-0.5216 21.03191,20.02885 17.83327,54.13493 -2.15932,73.60827 -25.67195,25.0052 -67.62604,20.62837 -91.25178,-4.84025 -29.01207,-31.2751 -23.44152,-81.14048 7.52118,-108.89529 36.857,-33.03843 94.66896,-26.2657 126.5388,10.20211 28.82639,32.98523 31.34339,82.20039 8.56363,119.13307"/>
+</svg>

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "live_effects/lpe-powergradient.h"
+#include "live_effects/powergradient-text.h"
 
 #include <algorithm>
 #include <array>
@@ -27,6 +28,7 @@
 
 #include "desktop.h"
 #include "desktop-style.h"
+#include "display/curve.h"
 #include "document.h"
 #include "document-undo.h"
 #include "gradient-chemistry.h"
@@ -39,6 +41,7 @@
 #include "object/sp-linear-gradient.h"
 #include "object/sp-path.h"
 #include "object/sp-stop.h"
+#include "object/sp-text.h"
 #include "selection.h"
 #include "style.h"
 #include "ui/controller.h"
@@ -52,7 +55,7 @@
 namespace Inkscape::LivePathEffect {
 namespace {
 
-bool onFill(SPPath *path)
+bool onFill(SPShape *path)
 {
     for (auto effect : path->getPathEffects()) {
         if (effect->isVisible() && effect->effectType() == POWERSTROKE) return true;
@@ -60,7 +63,7 @@ bool onFill(SPPath *path)
     return false;
 }
 
-SPLinearGradient *primary(SPPath *path)
+SPLinearGradient *primary(SPShape *path)
 {
     auto style = path->style;
     return dynamic_cast<SPLinearGradient *>(onFill(path) ? style->getFillPaintServer()
@@ -111,7 +114,7 @@ SPLinearGradient *makeVector(SPDocument *doc, Stops const &stops)
 
 // Give new solid strokes two opaque stops so applying the effect alone
 // preserves the illustration. Keep object and paint opacity on the object.
-void createPaint(SPPath *path)
+void createPaint(SPShape *path)
 {
     bool fill = onFill(path);
     auto const &paint = fill ? static_cast<SPIPaint const &>(path->style->fill) : path->style->stroke;
@@ -129,7 +132,7 @@ constexpr char const *ramps[] = {"powergradient-primary", "powergradient-center"
                                  "powergradient-inner-left", "powergradient-inner-right"};
 constexpr char const *link_key = "powergradient-preset";
 
-PG *treatment(SPPath *path)
+PG *treatment(SPShape *path)
 {
     return dynamic_cast<PG *>(path->getFirstPathEffectOfType(POWERGRADIENT));
 }
@@ -155,12 +158,12 @@ std::vector<PG *> library(SPDocument *doc)
     return list;
 }
 
-std::vector<SPPath *> members(SPDocument *doc, char const *href = nullptr)
+std::vector<SPShape *> members(SPDocument *doc, char const *href = nullptr)
 {
-    std::vector<SPPath *> paths;
+    std::vector<SPShape *> paths;
     auto scan = [&](auto &&self, SPObject *parent) -> void {
         for (auto &obj : parent->children) {
-            if (auto path = dynamic_cast<SPPath *>(&obj)) {
+            if (auto path = dynamic_cast<SPShape *>(&obj)) {
                 auto pg = treatment(path);
                 if (pg && (!href || !g_strcmp0(href, pg->getRepr()->attribute(link_key)))) paths.push_back(path);
             } else if (dynamic_cast<SPItem *>(&obj)) self(self, &obj);
@@ -177,7 +180,7 @@ SPLinearGradient *copyVector(SPDocument *doc, SPGradient *source, bool shared)
     return copy;
 }
 
-void assignPaint(SPPath *path, SPGradient *vector)
+SPObject *makePaint(SPShape *path, SPGradient *vector)
 {
     // Keep each object's own SVG gradient handles and transform.
     auto doc = path->document;
@@ -189,8 +192,14 @@ void assignPaint(SPPath *path, SPGradient *vector)
     node->setAttribute("xlink:href", std::string("#")+vector->getId());
     node->setAttribute("powergradient-owned", "paint");
     doc->getDefs()->getRepr()->appendChild(node);
-    sp_style_set_property_url(path, onFill(path) ? "fill" : "stroke", doc->getObjectByRepr(node), false);
+    auto paint = doc->getObjectByRepr(node);
     GC::release(node);
+    return paint;
+}
+
+void assignPaint(SPShape *path, SPGradient *vector)
+{
+    sp_style_set_property_url(path, onFill(path) ? "fill" : "stroke", makePaint(path, vector), false);
 }
 
 constexpr char const *settings[] = {"mapping", "reverse", "smooth_shading", "use_center", "edge_source",
@@ -214,7 +223,7 @@ struct Material {
 };
 #include "live_effects/powergradient-materials.inc"
 
-bool acceptsMaterial(SPPath *path)
+bool acceptsMaterial(SPShape *path)
 {
     auto pg = treatment(path);
     auto stack = path->getPathEffects();
@@ -228,10 +237,12 @@ bool acceptsMaterial(SPPath *path)
     }
     if (!expanded && (path->style->vector_effect.stroke || !(path->style->stroke_width.computed > 0))) return false;
     auto curve = expanded ? path->curveBeforeLPE() : path->curve();
-    return curve && curve->get_pathvector().size() == 1 && !curve->get_pathvector().front().empty();
+    if (!curve) return false;
+    auto const &paths = curve->get_pathvector();
+    return std::any_of(paths.begin(), paths.end(), [](auto const &p) { return !p.empty(); });
 }
 
-void instantiate(SPDocument *doc, Material const &material, XML::Node *effect, SPPath *independent)
+void instantiate(SPDocument *doc, Material const &material, XML::Node *effect, SPShape *independent)
 {
     // Reset omitted settings and hidden strips when changing material.
     for (auto key : settings) effect->removeAttribute(key);
@@ -269,7 +280,141 @@ PG *newPreset(SPDocument *doc, Material const &material)
     GC::release(node);
     return dynamic_cast<PG *>(preset->get_lpe());
 }
+
+constexpr char text_stroke[] = "powergradient-text-stroke";
+
+bool generatedStroke(SPPath *path, SPText *text, LivePathEffectObject *clone)
+{
+    if (path->parent != text->parent || !path->style->fill.isNone()) return false;
+    auto node = path->getRepr();
+    // Older builds identified the generated outline only by its label.
+    auto label = node->attribute("inkscape:label");
+    if (g_strcmp0(node->attribute(text_stroke), "true") &&
+        g_strcmp0(label, "Power Gradient text stroke") &&
+        g_strcmp0(label, _("Power Gradient text stroke"))) return false;
+
+    auto link = clone->getRepr();
+    if (!g_strcmp0(link->attribute("allow_transforms"), "true")) return false;
+    for (auto key : {"attributes", "css_properties"}) {
+        auto value = link->attribute(key);
+        if (value && *value) return false;
+    }
+    auto effects = path->getPathEffects();
+    auto paint = primary(path);
+    return effects.size() == 2 && effects[0]->getLPEObj() == clone &&
+           effects[0]->effectType() == CLONE_ORIGINAL && effects[0]->isVisible() &&
+           effects[1]->effectType() == POWERGRADIENT && paint && paint->getVector();
+}
+
+SPCSSAttr *strokeStyle(SPPath *outline)
+{
+    // Only import stroke properties. Native text conversion owns the fill,
+    // transform, glyph contours, accessibility label and span styling.
+    auto style = outline->style;
+    auto source = sp_css_attr_from_style(style, SP_STYLE_FLAG_ALWAYS);
+    auto stroke = sp_repr_css_attr_new();
+    for (auto key : {"stroke", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit",
+                     "stroke-dasharray", "stroke-dashoffset"}) {
+        sp_repr_css_set_property(stroke, key, sp_repr_css_property(source, key, nullptr));
+    }
+    // The separate stroke was drawn above the text, even if its former
+    // ordinary stroke was painted underneath the fill.
+    sp_repr_css_set_property(stroke, "paint-order", "normal");
+    sp_repr_css_set_property_double(stroke, "stroke-width", style->stroke_width.computed);
+    sp_repr_css_set_property_double(stroke, "stroke-opacity",
+        SP_SCALE24_TO_FLOAT(style->stroke_opacity.value) * SP_SCALE24_TO_FLOAT(style->opacity.value));
+    sp_repr_css_attr_unref(source);
+    return stroke;
+}
+
+std::string copySpanEffect(SPPath *outline, SPCSSAttr *stroke)
+{
+    auto pg = treatment(outline);
+    // Each additional span needs its own LPE and gradient handles. Share
+    // the color ramps only when the original was linked to a preset.
+    auto doc = outline->document;
+    bool linked = master(doc, pg->getRepr()->attribute(link_key));
+    auto copy = pg->getRepr()->duplicate(doc->getReprDoc());
+    copy->setAttribute("id", doc->generate_unique_id("path-effect"));
+    for (unsigned i = 0; i < std::size(ramps); ++i) {
+        auto vector = PG::laneVector(outline, i, false);
+        if (!vector) continue;
+        if (!linked) vector = copyVector(doc, vector, false);
+        if (i == 0) {
+            auto paint = makePaint(outline, vector);
+            auto url = std::string("url(#") + paint->getId() + ")";
+            sp_repr_css_set_property(stroke, "stroke", url.c_str());
+        } else {
+            copy->setAttribute(ramps[i], std::string("#") + vector->getId());
+        }
+    }
+    doc->getDefs()->getRepr()->appendChild(copy);
+    std::string id = copy->attribute("id");
+    GC::release(copy);
+    return id;
+}
 } // namespace
+
+TextStrokeTransfers::TextStrokeTransfers(std::vector<SPItem *> const &items)
+{
+    for (auto item : items) {
+        auto text = dynamic_cast<SPText *>(item);
+        if (!text || !text->getId()) continue;
+        // Follow actual references, so renaming or reordering a marked
+        // outline is harmless. Transfer the lowest stroke, keeping any
+        // additional strokes stacked above the newly converted path.
+        SPPath *found = nullptr;
+        auto href = std::string("#") + text->getId();
+        for (auto ref : text->hrefList) {
+            auto clone = dynamic_cast<LivePathEffectObject *>(ref);
+            if (!clone || g_strcmp0(clone->getRepr()->attribute("linkeditem"), href.c_str())) continue;
+            for (auto owner : clone->hrefList) {
+                auto path = dynamic_cast<SPPath *>(owner);
+                if (!path || !generatedStroke(path, text, clone)) continue;
+                if (!found || path->getRepr()->position() < found->getRepr()->position()) found = path;
+            }
+        }
+        if (found) {
+            sources.emplace(text, found);
+            outlines.insert(found);
+        }
+    }
+}
+
+void TextStrokeTransfers::transfer(SPItem *source, XML::Node *result, std::vector<SPItem *> &selected) const
+{
+    auto it = sources.find(source);
+    if (it == sources.end()) return;
+    auto outline = it->second;
+
+    // Inkscape has successfully outlined the glyphs. Attach the existing
+    // effect to the detached path before the text ID changes owners. This
+    // also avoids Clone Original trying to follow a group on undo or redo.
+    auto stroke = strokeStyle(outline);
+    bool first = true;
+    auto attach = [&](XML::Node *path) {
+        if (!path->attribute("d")) return;
+        auto id = first ? std::string(treatment(outline)->getLPEObj()->getId())
+                        : copySpanEffect(outline, stroke);
+        sp_repr_css_change(path, stroke, "style");
+        path->setAttribute("inkscape:original-d", path->attribute("d"));
+        path->setAttribute("inkscape:path-effect", "#" + id);
+        first = false;
+    };
+    if (result->attribute("d")) {
+        attach(result);
+    } else {
+        for (auto child = result->firstChild(); child; child = child->next()) attach(child);
+    }
+    sp_repr_css_attr_unref(stroke);
+    if (first) return;
+
+    selected.erase(std::remove(selected.begin(), selected.end(), outline), selected.end());
+    auto clone = outline->getPathEffects().front()->getLPEObj();
+    // deleteObject would run the removal hook on the transferred LPE.
+    sp_repr_unparent(outline->getRepr());
+    clone->collectOrphan();
+}
 
 void LPEPowerGradient::setting(char const *key, std::string const &value)
 {
@@ -285,7 +430,7 @@ void LPEPowerGradient::setting(char const *key, std::string const &value)
     } else update(this);
 }
 
-std::string LPEPowerGradient::scope(SPPath *path)
+std::string LPEPowerGradient::scope(SPShape *path)
 {
     auto href = preset.get_value();
     if (href.empty()) return {};
@@ -303,7 +448,7 @@ std::string LPEPowerGradient::command(Selection *selection, std::string const &c
     if (!selection || !selection->document()) return _("Open a document.");
     auto doc = selection->document();
     if (cmd == "find") {
-        std::vector<SPPath *> failed;
+        std::vector<SPShape *> failed;
         std::string reason;
         for (auto path : members(doc)) {
             auto warning = treatment(path)->diagnostic(path);
@@ -316,25 +461,32 @@ std::string LPEPowerGradient::command(Selection *selection, std::string const &c
         selection->setList(failed);
         return std::to_string(failed.size()) + _(" selected · ") + reason;
     }
-    std::vector<SPPath *> targets;
-    for (auto item : selection->items()) if (auto path = dynamic_cast<SPPath *>(item)) targets.push_back(path);
-    if (targets.empty()) return _("Select one or more paths.");
+    std::vector<SPShape *> targets;
+    for (auto item : selection->items()) {
+        // Some SVG primitives (e.g. polyline) have curves but cannot own LPEs.
+        if (auto shape = dynamic_cast<SPShape *>(item); shape && can_have_lpe(shape)) targets.push_back(shape);
+    }
+    auto text = dynamic_cast<SPText *>(selection->singleItem());
+    if (targets.empty() && !text) return _("Select paths, shapes, or one text object.");
     auto undo = [&](char const *label) {
         DocumentUndo::done(doc, label, "dialog-path-effects");
         return std::string(label);
     };
-    if (cmd == "members") {
-        auto pg = treatment(targets.front());
-        if (!pg || pg->preset.get_value().empty()) return _("Select a linked path first.");
-        auto paths = members(doc, pg->preset.get_value().c_str());
-        selection->setList(paths);
-        return std::to_string(paths.size()) + _(" linked paths selected");
-    }
     auto split = cmd.find(' ');
     auto action = cmd.substr(0, split);
     auto name = split == std::string::npos ? "" : cmd.substr(split+1);
     Material const *material = nullptr;
     bool builtin = action == "material-linked" || action == "material-independent";
+    if (text && !builtin && action != "linked" && action != "independent") {
+        return _("Select the outline path to edit its Power Gradient.");
+    }
+    if (cmd == "members") {
+        auto pg = treatment(targets.front());
+        if (!pg || pg->preset.get_value().empty()) return _("Select a linked path or shape first.");
+        auto paths = members(doc, pg->preset.get_value().c_str());
+        selection->setList(paths);
+        return std::to_string(paths.size()) + _(" linked objects selected");
+    }
     if (builtin) {
         for (auto const &m : materials) if (name == m.id) material = &m;
         if (!material) return _("Unknown material.");
@@ -352,7 +504,7 @@ std::string LPEPowerGradient::command(Selection *selection, std::string const &c
         auto path = targets.front();
         auto pg = treatment(path);
         if (targets.size() != 1 || !pg || !primary(path) || !primary(path)->getVector())
-            return _("Select one painted Power Gradient path.");
+            return _("Select one painted Power Gradient path or shape.");
         auto node = doc->getReprDoc()->createElement("inkscape:path-effect");
         node->setAttribute("effect", "powergradient");
         node->setAttribute("id", doc->generate_unique_id("powerPreset"));
@@ -371,7 +523,7 @@ std::string LPEPowerGradient::command(Selection *selection, std::string const &c
     }
     if (action == "positions") {
         auto pg = treatment(targets.front());
-        if (!pg || targets.size() != 1) return _("Select one Power Gradient path.");
+        if (!pg || targets.size() != 1) return _("Select one Power Gradient path or shape.");
         targets.front()->forkPathEffectsIfNecessary(1, false, true);
         treatment(targets.front())->setting("position_splits", "");
         treatment(targets.front())->setting("strip_positions", name);
@@ -380,6 +532,25 @@ std::string LPEPowerGradient::command(Selection *selection, std::string const &c
     bool linked = action == "linked" || action == "material-linked", detach = action == "detach";
     if (!builtin && !detach && ((!linked && action != "independent") || !source || !source->primary_ref.get()))
         return _("Choose a saved preset.");
+    // Text itself cannot own path effects. Inkscape's Clone Original
+    // follows the glyph contours and transform, with independent paint.
+    // Create it only after validating the material, in the same undo step.
+    if (text) {
+        doc->ensureUpToDate();
+        if (text->getNormalizedBpath().get_pathvector().empty()) return _("The text has no visible glyphs.");
+        selection->cloneOriginalPathLPE(false, false, true);
+        auto outline = dynamic_cast<SPPath *>(selection->singleItem());
+        if (!outline) return _("Could not create a linked text outline.");
+        auto repr = outline->getRepr();
+        repr->setPosition(text->getRepr()->position() + 1);
+        repr->setAttribute(text_stroke, "true");
+        repr->setAttribute("inkscape:label", _("Power Gradient text stroke"));
+        repr->setAttribute("style", "fill:none;stroke:none;stroke-linejoin:round");
+        auto width = text->style->stroke_width.computed;
+        if (text->style->stroke.isNone() || width <= 0) width = text->style->font_size.computed / 20;
+        repr->setAttributeSvgDouble("stroke-width", width);
+        targets.push_back(outline);
+    }
     size_t count = 0;
     size_t total = selection->size();
     for (auto path : targets) {
@@ -414,7 +585,15 @@ std::string LPEPowerGradient::command(Selection *selection, std::string const &c
         path->requestDisplayUpdate(SP_OBJECT_MODIFIED_FLAG | SP_OBJECT_STYLE_MODIFIED_FLAG);
         ++count;
     }
-    if (!count) return _("No eligible paths. Select continuous strokes or PowerStroke paths.");
+    if (!count) return _("No eligible objects. Select stroked paths, shapes, or PowerStroke outlines.");
+    if (text) {
+        // Replace the source stroke only after the linked path has paint.
+        // Include explicitly styled spans in the same undo transaction.
+        auto css = sp_repr_css_attr_new();
+        sp_repr_css_set_property(css, "stroke", "none");
+        sp_desktop_apply_css_recursive(text, css, false);
+        sp_repr_css_attr_unref(css);
+    }
     auto skipped = total > count ? _(" · Skipped ") + std::to_string(total-count) : std::string{};
     return undo(detach ? _("Detached Power Gradient") : linked ? _("Applied linked preset") :
                 _("Applied independent preset")) + " · " + std::to_string(count) + skipped;
@@ -609,14 +788,17 @@ Gtk::Widget *LPEPowerGradient::studio(std::function<SPDesktop *()> owner)
     auto explain = [=] {
         reload();
         status->set_text("");
-        hint->set_text(tabs->get_visible_child() == local ? _("Selected paths · Link to this preset")
-                             : _("Selected paths · Link as a new preset"));
+        hint->set_text(tabs->get_visible_child() == local ? _("Paths, shapes, or one text object · Link to this preset")
+                             : _("Paths, shapes, or one text object · Link as a new preset"));
     };
     tabs->property_visible_child().signal_changed().connect(explain);
     box->pack_start(*hint, Gtk::PACK_SHRINK);
     auto button = [=](Gtk::Box *container, char const *label, std::string action) {
         auto b = Gtk::make_managed<Gtk::Button>(label);
         container->pack_start(*b, Gtk::PACK_SHRINK);
+        if (action == "independent" || action == "linked") {
+            b->set_tooltip_text(_("Apply directly to paths and editable shapes. For text, replace the stroke with a linked outline that follows the letters."));
+        }
         b->signal_clicked().connect([=] {
             auto desktop = owner();
             if (!desktop) return;
@@ -640,7 +822,7 @@ Gtk::Widget *LPEPowerGradient::studio(std::function<SPDesktop *()> owner)
     button(box, _("Apply linked"), "linked");
     auto links = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 4);
     box->pack_start(*links, Gtk::PACK_SHRINK);
-    button(links, _("Select linked paths"), "members");
+    button(links, _("Select linked objects"), "members");
     button(links, _("Detach"), "detach");
     button(box, _("Find & select fallbacks"), "find");
     box->pack_start(*status, Gtk::PACK_SHRINK);
@@ -649,7 +831,7 @@ Gtk::Widget *LPEPowerGradient::studio(std::function<SPDesktop *()> owner)
     return panel;
 }
 
-void LPEPowerGradient::initialize(SPPath *path)
+void LPEPowerGradient::initialize(SPShape *path)
 {
     auto paint = primary(path);
     auto original = paint ? paint->getVector() : nullptr;
@@ -664,7 +846,7 @@ void LPEPowerGradient::initialize(SPPath *path)
 
 void LPEPowerGradient::doOnApply(SPLPEItem const *)
 {
-    if (auto path = dynamic_cast<SPPath *>(sp_lpe_item)) {
+    if (auto path = dynamic_cast<SPShape *>(sp_lpe_item)) {
         auto const &paint = onFill(path) ? static_cast<SPIPaint const &>(path->style->fill) : path->style->stroke;
         if (paint.isColor()) createPaint(path);
         if (mapping == PARALLEL) initialize(path);
@@ -673,7 +855,7 @@ void LPEPowerGradient::doOnApply(SPLPEItem const *)
 
 // Both canvas and panel edits use the same copy-on-write rules. In
 // particular, clicking a linked guide must never fork a preset vector.
-SPGradient *LPEPowerGradient::laneVector(SPPath *path, unsigned lane, bool edit)
+SPGradient *LPEPowerGradient::laneVector(SPShape *path, unsigned lane, bool edit)
 {
     auto pg = path ? treatment(path) : nullptr;
     if (!pg || lane >= std::size(ramps)) return nullptr;
@@ -701,7 +883,7 @@ class PowerGradientEditor final : public Gtk::Box {
     using Strip = UI::Widget::GradientWithStops;
     using PG = LPEPowerGradient;
     SPDesktop *desktop;
-    SPPath *path;
+    SPShape *path;
     Gtk::ComboBoxText mapping, edges;
     Gtk::Box edge_row{Gtk::ORIENTATION_HORIZONTAL, 5};
     Gtk::CheckButton center{_("Centerline")};
@@ -1196,7 +1378,7 @@ class PowerGradientEditor final : public Gtk::Box {
     }
 
 public:
-    PowerGradientEditor(SPPath *item, SPDesktop *owner) : Gtk::Box(Gtk::ORIENTATION_VERTICAL, 5), desktop(owner), path(item) {
+    PowerGradientEditor(SPShape *item, SPDesktop *owner) : Gtk::Box(Gtk::ORIENTATION_VERTICAL, 5), desktop(owner), path(item) {
         activate(effect()->canvasLane());
         geometry = effect()->beginEditing();
         effect()->diagnostic(path);
@@ -1445,7 +1627,7 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
     void disabled() {
         handles.clear();
         set_title(_("Power Gradient — Unfolded editor"));
-        values.set_text(_("Select one path with visible Parallel gradients."));
+        values.set_text(_("Select one path or shape with visible Parallel gradients."));
         for (auto widget : std::initializer_list<Gtk::Widget *>{&method, &add_key, &remove_key, &delete_stop, &view})
             widget->set_sensitive(false);
         view.queue_draw();
@@ -1469,7 +1651,7 @@ class PowerGradientEditor::Unfolded final : public Gtk::Window {
         released.disconnect();
         panel.reset();
         if (!get_visible()) return;
-        auto path = dynamic_cast<SPPath *>(desktop->getSelection()->singleItem());
+        auto path = dynamic_cast<SPShape *>(desktop->getSelection()->singleItem());
         auto pg = path && path->document == desktop->doc() ? treatment(path) : nullptr;
         if (!pg || !pg->isVisible() || pg->mapping != PG::PARALLEL) return disabled();
         bound_effect = pg;
@@ -1782,7 +1964,7 @@ public:
         modified = desktop->getSelection()->connectModified([this](Selection *, unsigned) {
             if (!get_visible() || pending) return;
             if (target()) panel->schedule();
-            else if (panel || dynamic_cast<SPPath *>(desktop->getSelection()->singleItem())) invalidate();
+            else if (panel || dynamic_cast<SPShape *>(desktop->getSelection()->singleItem())) invalidate();
         });
         replacement = desktop->connectDocumentReplaced([this](SPDesktop *, SPDocument *) { invalidate(); });
         undo = INKSCAPE.signal_external_change.connect([this] {
@@ -1902,7 +2084,7 @@ Gtk::Widget *LPEPowerGradient::newWidget()
 
 Gtk::Widget *LPEPowerGradient::newWidget(SPDesktop *desktop)
 {
-    auto path = desktop ? dynamic_cast<SPPath *>(desktop->getSelection()->singleItem()) : nullptr;
+    auto path = desktop ? dynamic_cast<SPShape *>(desktop->getSelection()->singleItem()) : nullptr;
     if (!path || treatment(path) != this) return Effect::newWidget();
     return Gtk::make_managed<PowerGradientEditor>(path, desktop);
 }
