@@ -375,6 +375,60 @@ def convert_text(tmp, saved, outline):
     assert user_path.get(INK+"path-effect") == outline.get(INK+"path-effect")
 
 
+def batched_overlap(tmp):
+    # Repeating a translucent stroke across batches must neither darken it
+    # nor change the silhouette. The 34-loop version exceeded 256k samples.
+    loop = "M22 68 C22 7 125 7 125 68 S22 130 22 68 Z"
+    images = []
+    for count in (1, 34):
+        root, _ = page()
+        ET.SubElement(root, SVG+"path", id="loops", d=loop*count,
+                      style="fill:none;stroke:#101828;stroke-width:12;stroke-opacity:0.55")
+        src, live = tmp/"loops.svg", tmp/f"loops-{count}.svg"
+        ET.ElementTree(root).write(src)
+        command = "select-by-id:loops;power-gradient-studio:material-independent f01;power-gradient-studio:find"
+        assert "No Power Gradient fallbacks" in run(NATIVE, src, "--actions="+command, "-o", live)
+        images.append(pixels(live))
+    assert images[0][:, :, 3].max() == 140
+    assert np.array_equal(*images)
+
+
+def batched_text(tmp):
+    # F01 on this font used to fall back after nine Bs. Every B has three
+    # contours. Keep one outline, one linked preset and all the counters.
+    root, _ = page()
+    root.set("width", "990")
+    root.set("height", "82")
+    text = ET.SubElement(root, SVG+"text", id="letters", x="10", y="65",
+                         style="font-family:DejaVu Sans;font-weight:bold;font-size:60px;"
+                               "fill:#202342;stroke:#111111;stroke-width:4")
+    text.text = "B"*20
+    src, live, nodes = (tmp/name for name in ("long.svg", "live.svg", "nodes.svg"))
+    ET.ElementTree(root).write(src)
+    command = "select-by-id:letters;power-gradient-studio:material-linked f01;power-gradient-studio:find"
+    assert "No Power Gradient fallbacks" in run(NATIVE, src, "--actions="+command, "-o", live)
+    doc = ET.parse(live)
+    original, = doc.iter(SVG+"text")
+    outline, = doc.iter(SVG+"path")
+    assert original.text == text.text and outline.get("powergradient-text-stroke") == "true"
+    clone, effect = outline.get(INK+"path-effect").split(";")
+    assert doc.find(f".//*[@id='{clone[1:]}']").get("linkeditem") == "#letters"
+    assert doc.find(f".//*[@id='{effect[1:]}']").get("powergradient-preset")
+    image = pixels(live)
+    # Check highlight and fill all the way into the last batch.
+    for column in np.array_split(image[:, 10:925], 20, axis=1):
+        assert (column[:, :, 0] > 160).sum() > 30
+        assert (column[:, :, 0] == 32).sum() > 100
+    command = "select-by-id:letters;object-to-path;power-gradient-studio:find"
+    assert "No Power Gradient fallbacks" in run(NATIVE, live, "--actions="+command, "-o", nodes)
+    result = ET.parse(nodes)
+    path, = result.iter(SVG+"path")
+    assert path.get(INK+"path-effect") == effect and path.get(INK+"original-d")
+    assert result.find(".//*[@effect='clone_original']") is None
+    assert result.find(".//"+SVG+"text") is None
+    assert abs(pixels(nodes)-image).mean() < .1
+
+
 def text_stroke(tmp):
     root, _ = page()
     text = ET.SubElement(root, SVG+"text", id="letters", x="0", y="132", transform="translate(30,5)",
@@ -418,4 +472,6 @@ if __name__ == "__main__":
         for variable in (False, True):
             roundtrip(tmp, variable)
         text_stroke(tmp)
+        batched_text(tmp)
+        batched_overlap(tmp)
     print("Compound mappings, corner bevels, PowerStroke, native shapes, text, reopening and both vector exports passed")

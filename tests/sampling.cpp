@@ -52,8 +52,67 @@ static std::vector<uint32_t> band(int scale, int origin, int height, cairo_patte
     return pixels;
 }
 
+// A top patch can erase an earlier one even where its alpha is zero.
+// Compare independent batches with one Cairo mesh on the same device grid.
+static std::vector<uint32_t> overlaps(bool batched, bool adaptive)
+{
+    std::vector<uint32_t> pixels(256*96);
+    auto target = cairo_image_surface_create_for_data(reinterpret_cast<unsigned char *>(pixels.data()),
+                                                     CAIRO_FORMAT_ARGB32, 256, 96, 256*4);
+    auto cr = cairo_create(target);
+    cairo_translate(cr, 12.25, 6.75);
+    cairo_rotate(cr, .06);
+    RibbonSampling plan(cr);
+    if (batched) plan.beginBatches(adaptive);
+    auto patch = [&](int n, cairo_pattern_t *mesh, cairo_pattern_t *mask) {
+        cairo_mesh_pattern_begin_patch(mesh);
+        cairo_mesh_pattern_begin_patch(mask);
+        for (int i = 0; i < 4; ++i) {
+            double x = (i == 1 || i == 2 ? 155 : 0) + 26*n;
+            double y = (i >= 2 ? 28 : 0) + 9*n;
+            double alpha = n == 2 ? 0 : .6;
+            double red = n == 0 ? 1 : 0;
+            double blue = i >= 2 ? 1 : 0;
+            for (auto p : {mesh, mask}) {
+                if (i) cairo_mesh_pattern_line_to(p, x, y);
+                else cairo_mesh_pattern_move_to(p, x, y);
+            }
+            cairo_mesh_pattern_set_corner_color_rgba(mesh, i, red, 0, blue, alpha);
+            cairo_mesh_pattern_set_corner_color_rgb(mask, i, 1, 1, 1);
+            plan.point(x, y, i, {red, 0, blue, alpha});
+        }
+        plan.finishPatch();
+        cairo_mesh_pattern_end_patch(mesh);
+        cairo_mesh_pattern_end_patch(mask);
+        if (batched) plan.finishBatch();
+    };
+    std::vector<cairo_pattern_t *> meshes, masks;
+    for (int i = 0; i < 3; ++i) {
+        if (batched || i == 0) {
+            meshes.push_back(cairo_pattern_create_mesh());
+            masks.push_back(cairo_pattern_create_mesh());
+        }
+        patch(i, meshes.back(), masks.back());
+    }
+    auto pattern = batched ? plan.composite([&](size_t i, auto draw) {
+        return draw(meshes[i], masks[i]);
+    }, [] { assert(false); }) : adaptive ? plan.sample(meshes[0], masks[0]) : cairo_pattern_reference(meshes[0]);
+    assert(pattern);
+    cairo_set_source(cr, pattern);
+    cairo_paint(cr);
+    assert(!cairo_status(cr));
+    cairo_pattern_destroy(pattern);
+    for (auto p : meshes) cairo_pattern_destroy(p);
+    for (auto p : masks) cairo_pattern_destroy(p);
+    cairo_destroy(cr);
+    cairo_surface_destroy(target);
+    assert(pixels[20*256+30] && !pixels[40*256+100]);
+    return pixels;
+}
+
 int main()
 {
+    for (bool adaptive : {false, true}) assert(overlaps(false, adaptive) == overlaps(true, adaptive));
     for (int scale : {1, 2}) {
         cairo_pattern_t *cached = nullptr, *fresh = nullptr;
         auto bottom = band(scale, 64, 96, cached);

@@ -4,7 +4,11 @@ Run `python3 tests/verify.py` after `scripts/build.sh`. For the Fedora 45 privat
 
 ## Text length checks
 
-Use a new SVG text object for each case in the [character table](../README.md#text-length-and-character-limits). Set DejaVu Sans Bold at 100 px with a solid 5 px stroke. Repeat the letter on a single line without spaces. Test uppercase I and lowercase i separately. Keep the same document scale and leave the material defaults unchanged. Apply **F01 Silk** independently, then run **Find & select fallbacks**. Save the Inkscape SVG, reopen it and run the scan again. The lower count should pass on the tested Fedora build. The next character should produce the 256,000-sample warning on the generated outline.
+For each letter in the [character table](../README.md#text-length-and-character-limits), create a single line of repeated letters without spaces. Use DejaVu Sans Bold at 100 px with a solid 5 px stroke. Test uppercase I and lowercase i separately. Apply **F01 Silk** independently with the default settings. Run **Find & select fallbacks**, save as Inkscape SVG, reopen and repeat the scan.
+
+Test the v0.4.0 fallback count, one fewer letter and 48 letters. On Fedora v0.4.0 only the shortest case should pass. On v0.4.1 all three should pass for every letter. Render a PNG and inspect the final glyph. The 48 capital Bs should keep all 144 contours on a single linked outline.
+
+For the README comparison, use the text `Power Gradient Studio` in DejaVu Sans Bold at 104 px with 3 px letter spacing and a 9 px stroke. Apply the linked **F01 Silk** material once. Render the same saved SVG in both versions. Check that v0.4.0 reports the 256,000-sample fallback and v0.4.1 reports no fallback.
 
 For a command-line check, give the unpainted text the ID `t` and save it as `input.svg`. Use a separate process to check the saved drawing.
 
@@ -13,7 +17,9 @@ build/native/bin/inkscape input.svg --actions='select-by-id:t;power-gradient-stu
 build/native/bin/inkscape live.svg --actions='power-gradient-studio:find' -o proof.png
 ```
 
-Glyph contours depend on the installed font. Check the diagnostic for the actual lettering before relying on a count. Verify that removing a letter or switching to shorter objects clears the fallback and leaves the original wording editable.
+In the GUI, change the wording across the old threshold, save and reopen. Confirm there is one text object and one linked stroke. Select the text and choose **Object to Path**. Check that the linked outline disappears, the compound path retains the effect and the rendering stays the same. Undo and edit the text again.
+
+`tests/compound.py` covers long linked text, its converted compound path and 34 coincident translucent loops. `tests/sampling.cpp` compares masked batches with one Cairo mesh at transparent crossings in native and adaptive rendering.
 
 ## Development build · strip positions, presets and diagnostics
 

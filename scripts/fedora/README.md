@@ -46,7 +46,7 @@ Apply Power Gradient directly to supported native shapes. For editable lettering
 
 **Object to Path** keeps the effect on a converted shape. On text, select the original to transfer the effect and remove its generated outline. Differently styled spans can become separate paths. Only the lowest eligible outline transfers. Keep the text and stroke together. Convert a copy of legacy flowed text first.
 
-**Character limits depend on the outlines and material.** With DejaVu Sans Bold at 100 px, a 5 px stroke and F01 Silk, one text object held 40 capital `I`s, 20 lowercase `i`s, 11 `O`s or 9 `B`s. One more in each test exceeded the live effect’s 256,000-sample limit. Each contour contributes, and curves require more samples. All letters remain visible, but the whole stroke uses its ordinary SVG gradient. Use **Find & select fallbacks**, split long text into separate objects, or reduce strips, stops or smoothing. [See the full text guide](https://github.com/ricperry/PowerGradientLPE/blob/v0.4.0/README.md#editable-text).
+**Longer text and compound paths** render in batches of up to 256,000 samples in v0.4.1. Reopen the original drawing to benefit from batching. The text stays editable as one object with one linked outline. There is no fixed character count. Each contour still has a limit of 4,096 sampled points and 32,000 grid vertices per spine. A 128 MiB guard applies to the sampled cross sections retained per object. Longer runs and detailed fonts cost more time and memory. If the stroke switches to an ordinary SVG gradient, use **Find & select fallbacks** to identify the problem. For dense lettering use **File → Export** to make a separate copy. Manual **Flatten to Mesh** can use several gigabytes of memory.
 
 ## Explore the materials
 

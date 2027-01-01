@@ -1,16 +1,16 @@
 # Power Gradient for Inkscape
 
-> **[Download Power Gradient v0.4.0 for Fedora 45 x86_64](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz)**<br>
+> **[Download Power Gradient v0.4.1 for Fedora 45 x86_64](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.1/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz)**<br>
 > **No compilation or administrator access required.** Requires Fedora’s `inkscape` and `inkscape-libs` RPMs at `1.4.4-5.fc45`.<br>
-> [Installation instructions](#install-on-fedora-45) · [Release notes](https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.4.0) · [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.0/SHA256SUMS)
+> [Installation instructions](#install-on-fedora-45) · [Release notes](https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.4.1) · [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.1/SHA256SUMS)
 
-**New in v0.4.0** · Shade [editable text](#editable-text), [native shapes and compound paths](#editable-shapes-and-compound-paths). **Object to Path** keeps Power Gradient live when you convert text or a native shape. For longer lettering, check the [measured character limits](#text-length-and-character-limits).
+**New in v0.4.1** · Keep long [editable text](#editable-text) and [compound paths](#editable-shapes-and-compound-paths) together. Power Gradient now renders them in [batches of up to 256,000 samples](#text-length-and-character-limits). Open an existing drawing to use the new renderer. No need to reapply the effect.
 
 [![Orbit in silk lettering beside three iridescent waves, above a circle, star, rounded rectangle and spiral.](docs/images/Orbit.png)](examples/Orbit.svg)
 
 [Open the editable Orbit example](examples/Orbit.svg) · [Export a copy for sharing](#share-as-standard-svg) · [Use the unfolded editor](#smooth-positions-and-the-unfolded-editor)
 
-[Preview all 28 materials on GitHub](examples/Materials-compat.svg) · [Editable Inkscape SVG](examples/Materials.svg) · [View the full-size Quality PNG](docs/images/Materials.png) · [Download the matching source bundle](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.0/PowerGradient-0.4.0-source.tar.xz)
+[Preview all 28 materials on GitHub](examples/Materials-compat.svg) · [Editable Inkscape SVG](examples/Materials.svg) · [View the full-size Quality PNG](docs/images/Materials.png) · [Download the matching source bundle](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.1/PowerGradient-0.4.1-source.tar.xz)
 
 Power Gradient is a Live Path Effect that lets a gradient follow a stroke around bends, through crossings and across changes in width. Edit the stops in **Path Effects** or with the **Gradient tool** (G), then reshape the path or drag a PowerStroke width handle. The shading follows the edit.
 
@@ -79,7 +79,7 @@ inkscape-libs-1.4.4-5.fc45.x86_64
 
 This package only works with those Fedora RPMs. Flatpak, Snap and AppImage installations are unsupported.
 
-**2. Download and verify.** The archive name is the same as in earlier releases. Save the [Fedora archive](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.0/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz) and [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.0/SHA256SUMS) from **v0.4.0** in a new, empty folder. Open a terminal there and run the following command.
+**2. Download and verify.** The archive name is the same as in earlier releases. Save the [Fedora archive](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.1/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz) and [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.1/SHA256SUMS) from **v0.4.1** in a new, empty folder. Open a terminal there and run the following command.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -188,20 +188,28 @@ Keep the font installed to edit the text. Edit and save in Inkscape before rende
 
 #### Text length and character limits
 
-**Power Gradient has a rendering limit.** There is no fixed character count. The live effect can use up to **256,000 samples** (grid vertices) across the entire text outline, including holes, dots and accents. This check runs even if you never export a mesh. Curves, the typeface, the number of strips and stops, and **Smooth shading** all affect how much fits.
+**There is no fixed character limit.** In v0.4.1 the renderer starts another batch whenever the next complete contour would take it over **256,000 samples**. The text stays in one editable object with one linked stroke and one set of controls. The same batching works on ordinary compound paths and after **Object to Path**. Batch boundaries stay out of the SVG.
 
-These are [measured examples](docs/verification.md#text-length-checks) for one text object in **DejaVu Sans Bold**, 100 px, with a 5 px stroke and the default **F01 Silk** material. Each row repeats one letter without spaces. The numbers are specific to these settings.
+Both images below show the same saved text object with **F01 Silk**. In v0.4.0 the whole outline exceeded the sample budget and switched to its ordinary SVG gradient. In v0.4.1 the highlights follow the letters through the final word.
 
-| Letter | Contours per letter | Last count with Power Gradient | First count with fallback paint |
+| v0.4.0 · Fallback paint |
+| --- |
+| ![Power Gradient Studio with a straight gradient across the lettering](docs/images/text-v040.png) |
+| **v0.4.1 · Live Power Gradient** |
+| ![Power Gradient Studio with silk highlights following every letter](docs/images/text-v041.png) |
+
+**How much fits?** A capital `B` has three contours in DejaVu Sans Bold. Curves also need more samples than straight lines. These [Fedora rendering checks](docs/verification.md#text-length-checks) used one repeated letter at 100 px, a 5 px stroke and the default **F01 Silk** material. We stopped testing at 48 letters in v0.4.1. Other fonts, words and materials have different costs.
+
+| Letter | Contours per letter | v0.4.0 first fallback | v0.4.1 verified without fallback |
 | --- | ---: | ---: | ---: |
-| `I` | 1 | 40 | 41 |
-| `i` | 2 | 20 | 21 |
-| `O` | 2 | 11 | 12 |
-| `B` | 3 | 9 | 10 |
+| `I` | 1 | 41 | 48 |
+| `i` | 2 | 21 | 48 |
+| `O` | 2 | 12 | 48 |
+| `B` | 3 | 10 | 48 |
 
-The `B` has an outer contour and two holes. The `I` has one straight-sided outline. Curves need extra samples, which also explains why fewer `O`s fit than lowercase `i`s despite both having two contours.
+**If the stroke looks flat**, run **Find & select fallbacks** in **Power Gradient presets & checks**. A single contour can still exceed the [geometry limits](#implementation-and-limits) and trigger fallback for the entire outline. The lettering stays complete and editable. Try reducing stops or strips, or switch off **Smooth shading**. For very large objects, split the lettering and link the strokes to the same **Document** preset.
 
-When the limit is exceeded, the entire outline uses its ordinary SVG gradient. The text stays complete and editable. Run **Find & select fallbacks** in **Power Gradient presets & checks**. Split the lettering into separate text objects and apply the same **Document** preset to each for consistent edits. You can also turn off **Smooth shading** or reduce strips and stops. Recheck before exporting. The Export dialog stops if a visible effect still reports a problem.
+**Sharing long text.** Recipients using v0.4.0 may still see fallback paint. Use **File → Export** to create a separate SVG and keep the live master. Manual **Flatten to Mesh** can consume several gigabytes on detailed lettering. The exported mesh can also be expensive to open.
 
 ### Edit stops on the canvas
 
@@ -379,7 +387,8 @@ See the [manual checks](docs/verification.md) for the panel, clipboard, undo and
 - The LPE keeps the incoming geometry and builds a Cairo mesh from the active gradients at draw time.
 - The parallel renderer samples the union of stop offsets along the arc length of an adaptively subdivided spine. It fits cubic patch edges between those mandatory positions. Optional monotone cubic interpolation samples color and opacity more densely near changes of slope. These extra samples stay in memory. Only the open editor keeps a cache of outline intersections.
 - For PowerStroke, the effect uses the input centerline and output outline. At crossings it matches opposite edges using width symmetry, tangent alignment and the previous width. Complex crossings, tight bends, cusps and abrupt width changes can still produce artifacts.
-- If any subpath fails, the whole object falls back to normal paint. Limits include 256 stops per gradient, 4,096 sample points per contour, 32,000 grid vertices per spine and 256,000 per object before curve fitting. For long text, try shorter runs or disable Smooth shading. Compound PowerStroke needs one boundary per open spine and two per closed spine in input order. Markers, non-scaling strokes, arbitrary effect order and direct command-line PDF export are outside the verified cases.
+- Each gradient supports 2–256 stops. Each contour can have up to 4,096 sampled points, and each spine can use up to 32,000 grid vertices. The [renderer](docs/adaptive-sampling.md#longer-text-and-compound-paths) groups complete contours into batches of up to 256,000 grid vertices before curve fitting. A separate 128 MiB guard applies to the sampled cross sections retained for one object. Total memory use can be higher.
+- Compound PowerStroke needs one boundary per open spine and two per closed spine in input order. Markers, non-scaling strokes, arbitrary effect order and direct command-line PDF export are outside the verified cases.
 - **Flatten to Mesh** fits curved patch edges to the live samples. Rows advance along the path to preserve crossing order. Very tight curves can still need many mesh handles.
 - **Flatten to Portable SVG** approximates the mesh with narrow strips. Files can contain hundreds of paths per stroke. Tight bends, crossing boundaries and transparent stops can differ from the live rendering. Translucent strips reduce overlap as the paint fades to avoid dark seams. Some renderers ignore the SVG crispEdges hint. Prefer mesh for close-up inspection in Inkscape. Check the copy at the intended output size.
 - On Fedora with Cairo 1.18.6, switching Inkscape’s **Use dithering** changed pixels in a plain linear gradient export. The same switch produced identical Power Gradient mesh pixels. Smooth shading addresses highlight shape and cannot eliminate all 8-bit color banding.

@@ -560,6 +560,7 @@ public:
         bool closed;
     };
     std::vector<Part> parts;
+    static constexpr size_t batch_samples = 256000;
     Ramp ramp, center, right, inner_left, inner_right;
     bool extended() const { return !inner_left.empty() || !inner_right.empty(); }
     std::set<double> stations, authored;
@@ -635,8 +636,11 @@ public:
     }
 
     // A null sampling argument requests just the opaque coverage mesh.
-    void appendMesh(cairo_pattern_t *, Part const &, double opacity, RibbonSampling *) const;
+    void appendMesh(cairo_pattern_t *, Part const &, double opacity, RibbonSampling *,
+                    std::span<size_t const> indices) const;
     CairoPatternUniqPtr makeMesh(double opacity, RibbonSampling *sampling) const;
+    cairo_pattern_t *batchedPattern(cairo_t *cr, double opacity, bool adaptive,
+                                    std::span<size_t const> boundaries) const;
     cairo_pattern_t *create_pattern(cairo_t *, Geom::OptRect const &, double opacity) const override;
 };
 
@@ -1028,7 +1032,9 @@ void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
         if (largest*rows.size() > 32000)
             return fail(_("Over 32,000 samples. Reduce stops or strips, simplify the path or turn off smoothing."));
         sections_total += strip.size();
-        if (sections_total*rows.size() > 256000) return fail(_("Over 256,000 samples. Simplify the compound path or reduce strips."));
+        // Bound retained geometry separately from transient mesh storage.
+        if (sections_total > (128u << 20) / sizeof(Section))
+            return fail(_("Too much outline geometry. Split the text or compound path."));
         auto &part = paint->parts.emplace_back(std::move(strip), next, count, closed);
         for (auto &section : part.strip) paint->position(section, part);
         next += count;
@@ -1042,7 +1048,8 @@ void LPEPowerGradient::applyPaint(SPStyle const &style, NRStyleData &drawing)
     }
     if (invalid) fail(_("Using the primary ramp for a missing strip. Restore its gradient with 2–256 stops."));
     else effect->failures.erase(id);
-    if (high_quality) effect->watchDisplayScale();
+    // A batched Fast paint also caches a device-resolution surface.
+    if (high_quality || sections_total * rows.size() > Ribbon::batch_samples) effect->watchDisplayScale();
     (variable ? drawing.fill : drawing.stroke).server = std::move(paint);
 }
 
@@ -1403,21 +1410,36 @@ std::vector<size_t> meshSections(Ribbon const &paint, Ribbon::Part const &part, 
 
 cairo_pattern_t *Ribbon::create_pattern(cairo_t *cr, Geom::OptRect const &, double opacity) const
 {
-    if (!high_quality) {
-        RibbonSampling native(nullptr);
-        return makeMesh(opacity, &native).release();
-    }
+    bool adaptive = high_quality;
     // Preserve the exact native side of a coincident stop. In particular,
     // mirrored jumps can fall halfway through a device pixel.
     for (auto lane : {&ramp, &center, &right, &inner_left, &inner_right}) {
         if (std::adjacent_find(lane->begin(), lane->end(), [](auto &a, auto &b) {
                 return a.offset == b.offset && a.rgba != b.rgba;
             }) != lane->end()) {
-            cr = nullptr;
+            adaptive = false;
             break;
         }
     }
-    RibbonSampling sampling(cr);
+
+    // Partition the actual paint snapshot here. A late bevel can add a row
+    // to all contours, and the unfolded editor keeps only the first part.
+    size_t used = 0;
+    std::vector<size_t> boundaries;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        auto size = parts[i].strip.size() * rows.size();
+        if (used + size > batch_samples) {
+            if (boundaries.empty()) boundaries.push_back(0);
+            boundaries.push_back(i);
+            used = 0;
+        }
+        used += size;
+    }
+    if (!boundaries.empty()) {
+        boundaries.push_back(parts.size());
+        return batchedPattern(cr, opacity, adaptive, boundaries);
+    }
+    RibbonSampling sampling(adaptive ? cr : nullptr);
     auto mesh = makeMesh(opacity, &sampling);
     if (sampling.needed()) {
         try {
@@ -1430,20 +1452,92 @@ cairo_pattern_t *Ribbon::create_pattern(cairo_t *cr, Geom::OptRect const &, doub
     return mesh.release();
 }
 
-CairoPatternUniqPtr Ribbon::makeMesh(double opacity, RibbonSampling *sampling) const
+cairo_pattern_t *Ribbon::batchedPattern(cairo_t *cr, double opacity, bool adaptive,
+                                        std::span<size_t const> boundaries) const
 {
-    CairoPatternUniqPtr pattern(cairo_pattern_create_mesh());
-    for (auto const &part : parts) appendMesh(pattern.get(), part, opacity, sampling);
+    // The text layout has already shaped and positioned the outlines.
+    // Use exactly the same contours here for linked text and ordinary paths.
+    bool translucent = opacity < 1;
+    for (auto lane : {&ramp, &center, &right, &inner_left, &inner_right}) {
+        translucent |= std::any_of(lane->begin(), lane->end(), [](auto &stop) { return stop.rgba[3] < 1; });
+    }
+    // Reuse the exact fitted spans for the projection, color and coverage
+    // passes, even when a batch intersects multiple supersampling windows.
+    std::vector<std::vector<size_t>> fitted(parts.size());
+    if (mode == PARALLEL) {
+        for (size_t i = 0; i < parts.size(); ++i) fitted[i] = meshSections(*this, parts[i]);
+    }
+    auto supply = [&](size_t batch, auto draw) {
+        RibbonSampling native(nullptr);
+        CairoPatternUniqPtr mesh(cairo_pattern_create_mesh());
+        CairoPatternUniqPtr mask(translucent ? cairo_pattern_create_mesh() : nullptr);
+        for (size_t i = boundaries[batch]; i < boundaries[batch+1]; ++i) {
+            appendMesh(mesh.get(), parts[i], opacity, &native, fitted[i]);
+            if (mask) appendMesh(mask.get(), parts[i], 1, nullptr, fitted[i]);
+        }
+        return draw(mesh.get(), mask.get());
+    };
+    try {
+        RibbonSampling plan(cr);
+        plan.beginBatches(adaptive);
+        // Project the fitted patch hulls without retaining a Cairo mesh.
+        // One sampling grid keeps shared pixels consistent across batches.
+        for (size_t n = 0; plan.enabled && n+1 < boundaries.size(); ++n) {
+            for (size_t i = boundaries[n]; plan.enabled && i < boundaries[n+1]; ++i) {
+                appendMesh(nullptr, parts[i], opacity, &plan, fitted[i]);
+            }
+            plan.finishBatch();
+        }
+        auto replay = [&] {
+            for (size_t i = 0; i < parts.size(); ++i) {
+                appendMesh(nullptr, parts[i], opacity, &plan, fitted[i]);
+            }
+        };
+        if (auto result = plan.composite(supply, replay)) return result;
+    } catch (std::bad_alloc const &) {
+        // As for a single mesh, native drawing can avoid the pixel cache.
+    }
+
+    // Recording/vector targets and oversized images require a scalable
+    // pattern. Record the same ordered draws, with no device-space bitmap.
+    auto surface = cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA, nullptr);
+    auto recorder = cairo_create(surface);
+    for (size_t n = 0; n+1 < boundaries.size(); ++n) {
+        supply(n, [&](cairo_pattern_t *mesh, cairo_pattern_t *mask) {
+            cairo_set_source(recorder, mesh);
+            if (mask) {
+                cairo_set_operator(recorder, CAIRO_OPERATOR_SOURCE);
+                cairo_mask(recorder, mask);
+            } else {
+                cairo_paint(recorder);
+            }
+            return true;
+        });
+    }
+    cairo_destroy(recorder);
+    auto pattern = cairo_pattern_create_for_surface(surface);
+    cairo_surface_destroy(surface);
     return pattern;
 }
 
-void Ribbon::appendMesh(cairo_pattern_t *mesh, Part const &part, double opacity, RibbonSampling *sampling) const
+CairoPatternUniqPtr Ribbon::makeMesh(double opacity, RibbonSampling *sampling) const
+{
+    CairoPatternUniqPtr pattern(cairo_pattern_create_mesh());
+    for (auto const &part : parts) {
+        auto indices = mode == PARALLEL ? meshSections(*this, part) : std::vector<size_t>{};
+        appendMesh(pattern.get(), part, opacity, sampling, indices);
+    }
+    return pattern;
+}
+
+void Ribbon::appendMesh(cairo_pattern_t *mesh, Part const &part, double opacity, RibbonSampling *sampling,
+                        std::span<size_t const> indices) const
 {
     auto const &strip = part.strip;
     // Use the same fitted boundaries as mesh export for parallel shading.
     // A long smooth bend typically needs only a handful of cubic spans.
     // Keep the original linear tessellation for older documents.
-    auto indices = mode == PARALLEL ? meshSections(*this, part) : std::vector<size_t>{};
+    bool colors = sampling && (mesh || sampling->projectColors());
     auto count = indices.empty() ? strip.size() : indices.size();
     for (size_t i = 1; i < count; ++i) {
         MeshSpan span{*this, part, indices.empty() ? i-1 : indices[i-1], indices.empty() ? i : indices[i]};
@@ -1451,11 +1545,11 @@ void Ribbon::appendMesh(cairo_pattern_t *mesh, Part const &part, double opacity,
         for (size_t j = 1; j < rows.size(); ++j) {
             double v = rows[j-1], w = rows[j];
             double mid = coordinate((a.u+b.u)/2, (v+w)/2);
-            cairo_mesh_pattern_begin_patch(mesh);
+            if (mesh) cairo_mesh_pattern_begin_patch(mesh);
             auto corner = [&](unsigned k, Section const &section, double row) {
                 auto p = section.at(row);
                 if (k == 0) {
-                    cairo_mesh_pattern_move_to(mesh, p.x(), p.y());
+                    if (mesh) cairo_mesh_pattern_move_to(mesh, p.x(), p.y());
                 } else if ((k == 1 || k == 3) && span.b > span.a+1) {
                     auto side = span.curve(row);
                     auto c1 = side[k == 1 ? 1 : 2], c2 = side[k == 1 ? 2 : 1];
@@ -1463,22 +1557,23 @@ void Ribbon::appendMesh(cairo_pattern_t *mesh, Part const &part, double opacity,
                         sampling->point(c1.x(), c1.y());
                         sampling->point(c2.x(), c2.y());
                     }
-                    cairo_mesh_pattern_curve_to(mesh, c1.x(), c1.y(), c2.x(), c2.y(), p.x(), p.y());
-                } else {
+                    if (mesh) cairo_mesh_pattern_curve_to(mesh, c1.x(), c1.y(), c2.x(), c2.y(), p.x(), p.y());
+                } else if (mesh) {
                     cairo_mesh_pattern_line_to(mesh, p.x(), p.y());
                 }
                 double u = coordinate(section.u, row);
-                auto c = sampling ? colorAt(u, row, mid < u) : Color{1, 1, 1, 1};
+                auto c = colors ? colorAt(u, row, mid < u) : Color{1, 1, 1, 1};
                 c[3] *= opacity;
                 if (sampling && sampling->enabled) sampling->point(p.x(), p.y(), k, c);
-                cairo_mesh_pattern_set_corner_color_rgba(mesh, k, c[0], c[1], c[2], c[3]);
+                if (mesh) cairo_mesh_pattern_set_corner_color_rgba(mesh, k, c[0], c[1], c[2], c[3]);
             };
             corner(0, a, v);
             corner(1, b, v);
             corner(2, b, w);
             corner(3, a, w);
-            cairo_mesh_pattern_end_patch(mesh);
+            if (mesh) cairo_mesh_pattern_end_patch(mesh);
             if (sampling && sampling->enabled) sampling->finishPatch();
+            if (!mesh && !sampling->enabled) return;
         }
     }
 }

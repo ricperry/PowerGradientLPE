@@ -19,7 +19,15 @@ A 32-pixel tile takes the highest rate requested by intersecting patches. Diagon
 
 In Inkscape 1.4.4, `DrawingShape` applies its transform before asking `NRStyle::preparePaint` for paint. The latter caches the result across tiles without consulting `uses_cairo_ctx()`. A PNG export can request the first pattern on a surface only 64 rows tall. The clip and paintbox cannot bound future requests. The pattern therefore covers the mesh control bounds, with an integer origin. Panning and switching PNG bands only change that origin by whole pixels. Canvas affine changes and style edits invalidate the pattern. The LPE also refreshes its own drawing styles on canvas scale changes, which can otherwise leave the old pattern cached.
 
-The native mesh stays in use for low-risk objects, coincident color jumps, non-image backends, unsupported surface transforms and unsafe allocations. The resolved pattern is capped at 8,192 pixels per side and 1,048,576 pixels total. Live resolved surfaces share a 96 MiB pixel budget. A very large, mostly offscreen ribbon can therefore revert to native quality. Scratch space, Cairo meshes and Inkscape's own caches are separate. Neither SVG conversion writer uses these surfaces.
+For a single batch, the native mesh stays in use for low-risk objects, coincident color jumps, non-image backends, unsupported surface transforms and unsafe allocations. The resolved pattern is capped at 8,192 pixels per side and 1,048,576 pixels total. Live resolved surfaces share a 96 MiB pixel budget. A very large, mostly offscreen ribbon can therefore revert to native quality. Scratch space, Cairo meshes and Inkscape's own caches are separate. Neither SVG conversion writer uses these surfaces.
+
+## Longer text and compound paths
+
+Starting with v0.4.1, the renderer groups complete contours in drawing order, using the final row count to keep each batch within 256,000 grid vertices. The text layout, stroke geometry, gradient stops and fitting tolerances stay the same. Batching happens only during painting. The unfolded editor still presents the first contour, and the SVG writers still visit every contour.
+
+All batches share one device grid. The renderer first projects fitted patches to find bounds and sampling rates. If the list of high-risk patches fills, it replays the projection directly into the tile grid. It builds a color mesh for one batch at a time. For translucent paint, an opaque companion mask lets later patches replace earlier samples even at zero alpha. The renderer averages samples only after all overlapping batches have contributed.
+
+A window holds up to 4,194,304 supersampled pixels, using 16 MiB for ARGB32 and up to 16 MiB for coverage. Batched images can use the shared 96 MiB cache up to Cairo’s 32,767-pixel side limit. Fast mode and hard stops use the native sampling grid. When a surface cannot fit or the backend needs scalable output, a Cairo recording surface retains native mesh commands for replay. This can use more memory than streaming to an image.
 
 ## Reproduce
 

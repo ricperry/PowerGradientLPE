@@ -82,6 +82,11 @@ from pathlib import Path
 import verify as v
 v.OUT = Path(sys.argv[1])
 v.NATIVE = v.OUT / "inkscape"
+# Import after selecting the isolated installation so the batch tests use it too.
+import compound
+compound.batched_text(v.OUT)
+compound.batched_overlap(v.OUT)
+print("Batched text, conversion and translucent overlaps passed")
 v.uneven_stops()
 v.powerstroke_opacity()
 v.mesh_quality()
