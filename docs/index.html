@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Power Gradient for Inkscape</title>
+  <meta name="description" content="Paint along curves and across variable-width strokes with Power Gradient, a Live Path Effect for Inkscape. Compare renders, download editable SVGs and get the Fedora build.">
+  <meta name="theme-color" content="#060c1b">
+  <meta property="og:title" content="Power Gradient for Inkscape">
+  <meta property="og:description" content="Follow a curve with color, from the first node to the last. Try the editable Sunfire illustration.">
+  <meta property="og:image" content="https://ricperry.github.io/PowerGradientLPE/images/Sunfire.png">
+  <meta property="og:image:alt" content="Sunfire, a betta with iridescent blue scales and flowing copper fins">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="images/power-gradient.png">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" class="icons">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="coffee" viewBox="0 0 30 24">
+      <path fill="currentColor" stroke="none" fill-rule="evenodd" d="M2 3h21a7 7 0 0 1 0 14h-3q-1 5-6 5H7q-6 0-6-6V4q0-1 1-1m19 3v8h2a4 4 0 0 0 0-8Z"/>
+      <path fill="#ff567b" stroke="none" d="M11 9C7 4 2 9 6 13l5 5 5-5c4-4-1-9-5-4"/>
+    </symbol>
+    <symbol id="github" viewBox="0 0 24 24">
+      <path stroke="none" fill="currentColor" d="M12 .7A11.6 11.6 0 0 0 8.3 23.3c.6.1.8-.2.8-.6v-2.1c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.7-1.3-1.7-1.1-.8.1-.8.1-.8 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.4-1.3-5.4-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.2 1.2a11.3 11.3 0 0 1 5.8 0C17.2 4.9 18.1 5.2 18.1 5.2c.7 1.7.3 2.9.2 3.2.7.8 1.1 1.8 1.1 3.1 0 4.5-2.7 5.5-5.3 5.8.4.4.8 1.1.8 2.2v3.2c0 .4.2.7.8.6A11.6 11.6 0 0 0 12 .7Z"/>
+    </symbol>
+  </svg>
+  <header class="wrap">
+    <a class="brand" href="./"><img src="images/power-gradient.png" width="42" height="42" alt="">Power Gradient</a>
+    <nav aria-label="Main">
+      <a href="#compare">Compare</a>
+      <a href="#examples">Examples</a>
+      <a href="https://github.com/ricperry/PowerGradientLPE#apply-the-effect">Guide <svg><use href="#arrow"/></svg></a>
+    </nav>
+    <div class="actions">
+      <a class="git" href="https://github.com/ricperry/PowerGradientLPE" aria-label="GitHub repository"><svg><use href="#github"/></svg></a>
+      <a class="coffee" href="https://ko-fi.com/silentbutdigitaldesigns"><svg><use href="#coffee"/></svg>Buy me a Ko-fi</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div class="wrap">
+        <div class="intro">
+          <p class="eyebrow">Inkscape Live Path Effect</p>
+          <h1 id="title">Power<br><span>Gradient</span></h1>
+          <p class="lead">Paint along curves and across strokes. Reshape the path or change its width, and the light follows.</p>
+          <div class="buttons">
+            <a class="primary" href="https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.1/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz"><svg><use href="#download"/></svg>Download for Fedora</a>
+            <a class="guide" href="https://github.com/ricperry/PowerGradientLPE#install-on-fedora-45">Install guide <svg><use href="#arrow"/></svg></a>
+          </div>
+          <p class="version"><a href="https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.4.1">v0.4.1</a> · Fedora 45 x86_64 · Inkscape 1.4.4-5.fc45</p>
+        </div>
+        <figure>
+          <img src="images/Sunfire.png" width="1500" height="1000" fetchpriority="high" alt="Sunfire, a turquoise betta with rippling fins that shift from sapphire to copper and gold">
+          <figcaption><a class="example" href="https://github.com/ricperry/PowerGradientLPE/blob/main/examples/Sunfire.svg"><em>Sunfire</em> <span>Editable SVG</span><svg><use href="#download"/></svg></a></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="compare" class="wrap section">
+      <div class="explain">
+        <p class="eyebrow">Before &amp; after</p>
+        <h2>Same curve.<br>Different light.</h2>
+        <p>Drag the divider to compare a standard Inkscape gradient with Power Gradient on the same path.</p>
+        <div class="switcher" role="group" aria-label="Choose a stroke" hidden>
+          <button type="button" data-name="prism" aria-pressed="true">Ribbon</button>
+          <button type="button" data-name="coil" aria-pressed="false">Loop</button>
+          <button type="button" data-name="signal" aria-pressed="false">Gold band</button>
+        </div>
+      </div>
+      <div class="viewer">
+        <div class="labels"><span>Stock Inkscape</span><span>Power Gradient</span></div>
+        <div class="samples">
+          <img src="images/studio/prism.png" width="1000" height="480" alt="A blue and pink ribbon with a bright ridge and shaded edges">
+          <img class="before" src="images/studio/prism-stock.png" width="1000" height="480" alt="The ribbon with a flat horizontal color transition">
+          <input hidden type="range" min="0" max="100" value="40" aria-label="Percentage of the image showing stock Inkscape">
+          <span class="divider" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></svg></span>
+        </div>
+        <p id="detail" aria-live="polite">Three parallel gradients carry the highlight over the crest of a tapered PowerStroke.</p>
+      </div>
+    </section>
+
+    <section class="wrap section" id="examples">
+      <p class="eyebrow">Editable SVGs</p>
+      <h2>Try it in Inkscape.</h2>
+      <p>Open a drawing with Power Gradient installed. Select a stroke and press <kbd>G</kbd> to move its colors.</p>
+      <div class="gallery">
+        <a class="example" href="https://github.com/ricperry/PowerGradientLPE/blob/main/examples/Orbit.svg">
+          <div class="art"><img loading="lazy" src="images/Orbit.png" width="1080" height="580" alt="Iridescent lettering, waves and geometric shapes"></div>
+          <h3>Orbit <svg><use href="#download"/></svg></h3>
+          <p>Edit the lettering, adjust a shape or bend all three waves in a compound path.</p>
+        </a>
+        <a class="example" href="https://github.com/ricperry/PowerGradientLPE/blob/main/examples/Ribbons.svg">
+          <div class="art"><img loading="lazy" src="images/studio/ribbons.png" width="1350" height="594" alt="Curving strips of silver and gold with different widths"></div>
+          <h3>Ribbons <svg><use href="#download"/></svg></h3>
+          <p>Slide a reflection across a gold ribbon using the unfolded gradient editor.</p>
+        </a>
+        <a class="example" href="https://github.com/ricperry/PowerGradientLPE/blob/main/examples/Materials.svg">
+          <div class="art bird"><img loading="lazy" src="images/kingfisher.png" width="960" height="341" alt="A kingfisher made of colorful tapered strokes"></div>
+          <h3>Materials <svg><use href="#download"/></svg></h3>
+          <p>Explore 28 finishes, from silk to polished gold, on straight and tapered strokes.</p>
+        </a>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <p>Power Gradient <span>by <a href="https://github.com/ricperry">Richard Perry</a></span></p>
+      <a href="https://github.com/ricperry/PowerGradientLPE#build-from-source-optional">Build from source <svg><use href="#arrow"/></svg></a>
+      <a href="https://github.com/ricperry/PowerGradientLPE/issues">Report an issue <svg><use href="#arrow"/></svg></a>
+      <a class="coffee" href="https://ko-fi.com/silentbutdigitaldesigns"><svg><use href="#coffee"/></svg>Buy me a Ko-fi</a>
+    </div>
+  </footer>
+</body>
+</html>
