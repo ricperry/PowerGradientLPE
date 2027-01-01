@@ -1,12 +1,14 @@
 # Power Gradient for Inkscape
 
+[![Sunfire, a turquoise betta with flowing fins that shift from deep blue to copper and gold.](docs/images/Sunfire.png)](examples/Sunfire.svg)
+
+**[Sunfire · Editable SVG](examples/Sunfire.svg)** uses 120 live Power Gradient effects. Open it in [Inkscape with Power Gradient](#install-on-fedora-45) and select **Caudal · 20** in **Layers and Objects**. Drag a gradient stop to move the highlight along the tail or a PowerStroke handle to change the width.
+
 > **[Download Power Gradient v0.4.1 for Fedora 45 x86_64](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.1/PowerGradient-1.4.4-5.fc45.x86_64.tar.xz)**<br>
 > **No compilation or administrator access required.** Requires Fedora’s `inkscape` and `inkscape-libs` RPMs at `1.4.4-5.fc45`.<br>
 > [Installation instructions](#install-on-fedora-45) · [Release notes](https://github.com/ricperry/PowerGradientLPE/releases/tag/v0.4.1) · [SHA256SUMS](https://github.com/ricperry/PowerGradientLPE/releases/download/v0.4.1/SHA256SUMS)
 
 **New in v0.4.1** · Keep long [editable text](#editable-text) and [compound paths](#editable-shapes-and-compound-paths) together. Power Gradient now renders them in [batches of up to 256,000 samples](#text-length-and-character-limits). Open an existing drawing to use the new renderer. No need to reapply the effect.
-
-[![Orbit in silk lettering beside three iridescent waves, above a circle, star, rounded rectangle and spiral.](docs/images/Orbit.png)](examples/Orbit.svg)
 
 [Open the editable Orbit example](examples/Orbit.svg) · [Export a copy for sharing](#share-as-standard-svg) · [Use the unfolded editor](#smooth-positions-and-the-unfolded-editor)
 
@@ -164,7 +166,9 @@ Before exporting a PNG from the GUI, enable **High-quality rendering** in the Po
 
 ### Editable shapes and compound paths
 
-Open a copy of [Orbit.svg](examples/Orbit.svg) in the patched Inkscape. It uses **DejaVu Sans Bold**. The [PNG preview](docs/images/Orbit.png) shows the intended result if your viewer uses the ordinary SVG gradients.
+[![Orbit in silk lettering beside three iridescent waves, above a circle, star, rounded rectangle and spiral.](docs/images/Orbit.png)](examples/Orbit.svg)
+
+Open a copy of [Orbit.svg](examples/Orbit.svg) in the patched Inkscape. It uses **DejaVu Sans Bold**. The preview above shows the intended result if your viewer uses the ordinary SVG gradients.
 
 - **Shapes.** Select a circle, ellipse, arc, rectangle, star, regular polygon or spiral. Apply Power Gradient directly from **Path → Path Effects** or use a preset. The shape keeps its native controls. Try changing the number of points on the star in Orbit or drag the rectangle’s corner handle. The four shapes share the **Orbit foil** preset, so a stop edit affects all four while a geometry edit affects only the selected shape.
 - **Compound paths.** Select the three waves. They form one path with three open subpaths. Each subpath starts the gradient at 0% and runs to 100% in its own direction. The middle wave goes right to left. Open ends keep their caps and closed loops include their closing segment. A compound fill keeps its holes. Canvas guides and the unfolded preview use the first drawable subpath. A stop edit affects every subpath.
